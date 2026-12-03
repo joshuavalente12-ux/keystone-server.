@@ -319,6 +319,18 @@ if (!window.World || !window.io || !window.THREE) {
   document.getElementById('loading').style.cssText += ';padding:24px;text-align:center;font-size:18px;line-height:1.4';
   throw new Error(msg);
 }
+// three r128 treats '#hex' colours as linear light, which washes everything out once the output is
+// gamma-encoded. Convert every hex colour from sRGB so the scene shows the colours as written.
+if (THREE.Color && THREE.Color.prototype && THREE.Color.prototype.convertSRGBToLinear && THREE.Color.prototype.setHex) {
+  const P = THREE.Color.prototype, setHex0 = P.setHex, setStyle0 = P.setStyle;
+  let inStyle = false;
+  P.setHex = function (hex) { setHex0.call(this, hex); return inStyle ? this : this.convertSRGBToLinear(); };
+  P.setStyle = function (style) {
+    inStyle = true;
+    try { setStyle0.call(this, style); } finally { inStyle = false; }
+    return this.convertSRGBToLinear();
+  };
+}
 const W = window.World;
 const $ = (id) => document.getElementById(id);
 const clamp = W.clamp, lerp = W.lerp;
@@ -333,15 +345,15 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !IS_TOUCH || devic
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_TOUCH ? 1.5 : 1.75));
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 // Bright storybook daytime (the Hollow Vale look). FOG_DUSK keeps its name; the Ink sky still darkens it.
-const FOG_DUSK = new THREE.Color('#c6dcf0');
+const FOG_DUSK = new THREE.Color('#9894b8');
 const FOG_HOUSE = new THREE.Color('#2a2232');
-scene.fog = new THREE.Fog(FOG_DUSK.clone(), 90, 320);
+scene.fog = new THREE.Fog(FOG_DUSK.clone(), 70, 280);
 scene.background = FOG_DUSK.clone();
 const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 1200);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
@@ -355,7 +367,7 @@ houseGroup.visible = false;
 
 const sky = (() => {
   const geo = new THREE.SphereGeometry(600, 32, 18);
-  const top = new THREE.Color('#3f86dc'), mid = new THREE.Color('#86bdf0'), hor = new THREE.Color('#e9f4ff'), low = new THREE.Color('#c6dcf0');
+  const top = new THREE.Color('#2e3c7c'), mid = new THREE.Color('#6b76b4'), hor = new THREE.Color('#c4bad6'), low = new THREE.Color('#9894b8');
   const p = geo.attributes.position, cols = [];
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i) / 600;
@@ -372,17 +384,17 @@ const sky = (() => {
   return m;
 })();
 const sunDir = new THREE.Vector3(-0.55, 0.62, -0.45).normalize();
-const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(20, 32), new THREE.MeshBasicMaterial({ color: '#fff8e6', fog: false, transparent: true, opacity: 0.95 }));
+const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(20, 32), new THREE.MeshBasicMaterial({ color: '#ffe9c4', fog: false, transparent: true, opacity: 0.9 }));
 worldGroup.add(sunDisc);
-const hemi = new THREE.HemisphereLight('#dcecff', '#5f8f42', 0.95);
+const hemi = new THREE.HemisphereLight('#d2d8ff', '#3f5a30', 0.75);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff0d8', 1.9);
+const sun = new THREE.DirectionalLight('#ffe4c0', 1.45);
 sun.castShadow = true;
 sun.shadow.mapSize.set(IS_TOUCH ? 1024 : 2048, IS_TOUCH ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 260 });
 sun.shadow.bias = -0.0008;
 scene.add(sun, sun.target);
-const DAY = { hemi: 0.95, sun: 1.9 };
+const DAY = { hemi: 0.75, sun: 1.45 };
 
 // ============================================================================ materials
 const matCache = {};
@@ -424,15 +436,15 @@ function laneDist(x, z) {
   return m;
 }
 const PLAZA_R = 12.5;
-const TREE_COLORS = ['#7b5cc9', '#9a6fd8', '#6a4fb8', '#2f9e8f', '#3bb3a0', '#2c8a7e', '#3f9f5a', '#4fb565', '#5a62c8'].map((c) => new THREE.Color(c));
+const TREE_COLORS = ['#5b3fa8', '#7350bf', '#4a3496', '#1f7f74', '#2b9486', '#1d6e66', '#2f7d45', '#3c9a55', '#4a4fae'].map((c) => new THREE.Color(c));
 (() => {
   const SIZE = 330, SEG = IS_TOUCH ? 130 : 165;
   const T = W.PLACES.town;
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
   const p = geo.attributes.position, cols = [];
-  const grassA = new THREE.Color('#5fb544'), grassB = new THREE.Color('#78c955'), grassC = new THREE.Color('#9bd867');
-  const dirt = new THREE.Color('#c27a43'), sand = new THREE.Color('#e2cf98'), rock = new THREE.Color('#9893ad'), snow = new THREE.Color('#f4f4fb'), stone = new THREE.Color('#b4b0c4'), plaza = new THREE.Color('#b9713e');
+  const grassA = new THREE.Color('#4ea23a'), grassB = new THREE.Color('#5fb446'), grassC = new THREE.Color('#78c255');
+  const dirt = new THREE.Color('#c0703a'), sand = new THREE.Color('#d9c48a'), rock = new THREE.Color('#9893ad'), snow = new THREE.Color('#f4f4fb'), stone = new THREE.Color('#b4b0c4'), plaza = new THREE.Color('#bb6a35');
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i), h = W.heightAt(x, z);
     p.setY(i, h);
@@ -456,7 +468,7 @@ const TREE_COLORS = ['#7b5cc9', '#9a6fd8', '#6a4fb8', '#2f9e8f', '#3bb3a0', '#2c
   m.receiveShadow = true;
   worldGroup.add(m);
 
-  const water = new THREE.Mesh(new THREE.CircleGeometry(W.LAKE.r * 1.25, 48), new THREE.MeshStandardMaterial({ color: '#46a6e2', roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.9 }));
+  const water = new THREE.Mesh(new THREE.CircleGeometry(W.LAKE.r * 1.25, 48), new THREE.MeshStandardMaterial({ color: '#3d8fd6', roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.9 }));
   water.rotation.x = -Math.PI / 2;
   water.position.set(W.LAKE.x, W.WATER_Y, W.LAKE.z);
   worldGroup.add(water);
@@ -511,7 +523,7 @@ const TREE_COLORS = ['#7b5cc9', '#9a6fd8', '#6a4fb8', '#2f9e8f', '#3bb3a0', '#2c
 
   scatter(new THREE.DodecahedronGeometry(1, 0), std('#aaa6bd'), 150, (x, z) => freeSpot(x, z, { maxH: 30, path: 2.5 }) && !inTown(x, z, 0),
     (d, x, z) => { const s = 0.35 + Math.pow(srand(), 2) * 2.0; d.position.set(x, W.heightAt(x, z) + s * 0.25, z); d.rotation.set(srand() * 3, srand() * 3, srand() * 3); d.scale.set(s, s * 0.7, s); });
-  const gc = ['#6cc04a', '#86d35e', '#9ddf6e', '#58ae42'].map((c) => new THREE.Color(c));
+  const gc = ['#4f9e3a', '#62b046', '#78c255', '#43902f'].map((c) => new THREE.Color(c));
   const grass = scatter(new THREE.ConeGeometry(0.09, 0.75, 3).translate(0, 0.37, 0), new THREE.MeshLambertMaterial({ color: '#ffffff' }), IS_TOUCH ? 2600 : 4200,
     (x, z) => Math.hypot(x, z) < W.RIM - 10 && freeSpot(x, z, { maxH: 11, path: 2.2, pad: -4 }) && Math.hypot(x - T.x, z - T.z) > PLAZA_R + 1 && laneDist(x, z) > 1.6,
     (d, x, z) => { d.position.set(x, W.heightAt(x, z) - 0.05, z); d.rotation.set((srand() - 0.5) * 0.4, srand() * 6, (srand() - 0.5) * 0.4); d.scale.set(1, 0.6 + srand() * 0.9, 1); },
@@ -814,10 +826,10 @@ function flash(g) {
   const mats = (g && g.userData.flash) || [];
   for (const m of mats) {
     if (!m.emissive) continue;
-    if (m.userData.baseE === undefined) { m.userData.baseE = m.emissive.getHex(); m.userData.baseI = m.emissiveIntensity; }
-    m.emissive.setHex(0xffffff); m.emissiveIntensity = 0.9;
+    if (m.userData.baseE === undefined) { m.userData.baseE = m.emissive.clone(); m.userData.baseI = m.emissiveIntensity; }
+    m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = 0.9;
   }
-  setTimeout(() => { for (const m of mats) if (m.emissive && m.userData.baseE !== undefined) { m.emissive.setHex(m.userData.baseE); m.emissiveIntensity = m.userData.baseI; } }, 130);
+  setTimeout(() => { for (const m of mats) if (m.emissive && m.userData.baseE !== undefined) { m.emissive.copy(m.userData.baseE); m.emissiveIntensity = m.userData.baseI; } }, 130);
 }
 
 // ============================================================================ town, landmarks, NPCs
@@ -985,7 +997,7 @@ const townFire = {};
   for (let a = 0; a < Math.PI * 2; a += 0.3) for (const k of [0, 0.5, 1.15]) pondTop = Math.max(pondTop, W.heightAt(PD.x + Math.cos(a) * PD.rx * k, PD.z + Math.sin(a) * PD.rz * k));
   pond.position.set(PD.x, pondTop + 0.05, PD.z);
   const bank = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.08, 1.2, 36), std('#e2cf98', { flatShading: false })); bank.scale.set(PD.rx + 0.8, 1, PD.rz + 0.8); bank.position.y = -0.56; bank.receiveShadow = true; pond.add(bank);
-  const wat = new THREE.Mesh(new THREE.CircleGeometry(1, 36), new THREE.MeshStandardMaterial({ color: '#4aa8e6', roughness: 0.08, metalness: 0.1 })); wat.rotation.x = -Math.PI / 2; wat.scale.set(PD.rx, PD.rz, 1); wat.position.y = 0.08; pond.add(wat);
+  const wat = new THREE.Mesh(new THREE.CircleGeometry(1, 36), new THREE.MeshStandardMaterial({ color: '#3d8fd6', roughness: 0.08, metalness: 0.1 })); wat.rotation.x = -Math.PI / 2; wat.scale.set(PD.rx, PD.rz, 1); wat.position.y = 0.08; pond.add(wat);
   townFire.pond = wat;
   [[-2, 0.6], [1.5, -1.2], [2.8, 1.1], [-0.5, -1.8]].forEach(([x, z], i) => { const pad = add(pond, new THREE.CylinderGeometry(0.42, 0.42, 0.03, 10, 1, false, 0.4, Math.PI * 1.8), std('#4f9e48'), x, 0.11, z); if (i === 2) add(pond, new THREE.SphereGeometry(0.14, 8, 6), std('#ff8fb5'), x, 0.2, z); pad.castShadow = false; });
   for (const [x, z] of [[-4.6, -1.2], [-4.2, -1.8], [4.4, 1.9], [4.9, 1.2], [3.9, 2.4]]) { add(pond, new THREE.CylinderGeometry(0.03, 0.03, 1.5, 4), std('#5d8a3c'), x, 0.75, z); add(pond, new THREE.CylinderGeometry(0.08, 0.08, 0.35, 6), std('#7a4a2a'), x, 1.45, z); }
@@ -2294,7 +2306,7 @@ function updateWorld(dt, t) {
   inkSky = lerp(inkSky, inkSkyTarget, Math.min(dt * 2, 1));
   if (zone === 'world') {
     scene.fog.color.copy(FOG_DUSK).lerp(new THREE.Color('#3a2238'), inkSky);
-    scene.fog.near = lerp(90, 55, inkSky); scene.fog.far = lerp(320, 240, inkSky);
+    scene.fog.near = lerp(70, 50, inkSky); scene.fog.far = lerp(280, 220, inkSky);
     sky.material.color.setRGB(1, 1, 1).lerp(new THREE.Color('#5a3050'), inkSky);
     hemi.intensity = lerp(DAY.hemi, 0.35, inkSky);
     sun.intensity = lerp(DAY.sun, 0.6, inkSky);
