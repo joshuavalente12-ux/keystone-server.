@@ -30,6 +30,33 @@
     [[0, 78], [-24, 58], [-38, 42]],
   ];
 
+  // ===================================================================== the wide world
+  // 16 km east-west by 20 km north-south (about 320 km²). The Hollow Vale sits in the middle at (0, 0).
+  const BOUNDS = { x: 8000, z: 10000 };
+  const REGIONS = [
+    { id: 'vale', name: 'Hollow Vale', x: 0, z: 0, lv: [1, 3], elev: 4, mtn: 0, grass: ['#4ea23a', '#5fb446', '#78c255'], trees: ['#5b3fa8', '#7350bf', '#1f7f74', '#2b9486', '#2f7d45', '#3c9a55'], forest: 0.45, species: ['mossling', 'gloomwisp'] },
+    { id: 'brightmoor', name: 'Brightmoor', town: 'Millbrook', x: 2600, z: 400, lv: [3, 6], elev: 6, mtn: 0, grass: ['#6aa83a', '#86b843', '#a7c45a'], trees: ['#3f8f3a', '#5aa845', '#7cb84a', '#c9a23a'], forest: 0.32, species: ['mossling', 'thornback', 'sparkpup', 'sproutling'] },
+    { id: 'saltmere', name: 'Saltmere Coast', town: 'Saltmere', x: 600, z: 4000, lv: [5, 9], elev: 3, mtn: 0, grass: ['#5aa07a', '#6fb38a', '#9cc79a'], trees: ['#2c8a7e', '#3bb3a0', '#4f9e9a', '#6fc2b5'], forest: 0.28, species: ['gloomwisp', 'frostfawn', 'mossling', 'stormhound'] },
+    { id: 'duskwood', name: 'Duskwood', town: 'Lanternfall', x: -3200, z: 2600, lv: [8, 12], elev: 6, mtn: 0.1, grass: ['#3e5a3c', '#4a6a48', '#584e74'], trees: ['#4a3496', '#5b3fa8', '#3a2a70', '#2a5a5a'], forest: 0.75, species: ['shadekit', 'gloomwisp', 'inkshade', 'thornback'] },
+    { id: 'ashen', name: 'Ashen Reach', town: 'Cinderholt', x: -4300, z: -2300, lv: [11, 15], elev: 14, mtn: 0.35, grass: ['#6b625c', '#7a6e62', '#5a524c'], trees: ['#4a4040', '#5a4a40', '#8a5a3a'], forest: 0.14, species: ['emberkit', 'thornback', 'stormhound'] },
+    { id: 'frostfell', name: 'Frostfell', town: 'Rimeguard', x: 800, z: -6500, lv: [14, 18], elev: 26, mtn: 0.45, grass: ['#dfe8f2', '#eef3fa', '#c9d6e6'], trees: ['#2f5f5a', '#3a6f6a', '#dfe9f4'], forest: 0.38, species: ['frostfawn', 'stormhound', 'runeowl'] },
+    { id: 'starhollow', name: 'Starhollow Heights', town: 'Starhollow', x: 4800, z: -3600, lv: [16, 20], elev: 34, mtn: 0.4, grass: ['#4f8f7a', '#5e9f8a', '#7a7ab8'], trees: ['#4a4fae', '#5a62c8', '#2f9e8f', '#9a6fd8'], forest: 0.42, species: ['runeowl', 'sparkpup', 'stormhound', 'gloomwisp'] },
+  ];
+  const REGION = Object.fromEntries(REGIONS.map((r) => [r.id, r]));
+  // Roads (x, z points). The first four leave the Vale through mountain passes.
+  const ROADS = [
+    [[9, 85], [24, 118], [40, 175], [150, 900], [400, 2200], [600, 3985]],
+    [[80, -2], [140, -6], [220, 0], [900, 150], [1800, 300], [2600, 385]],
+    [[-12, -88], [-16, -140], [-30, -230], [100, -1500], [500, -3500], [800, -6485]],
+    [[-38, 42], [-60, 60], [-110, 70], [-190, 60], [-2000, -900], [-4300, -2285]],
+    [[600, 4000], [-1200, 3300], [-3200, 2615]],
+    [[-3200, 2600], [-3600, 600], [-4300, -2300]],
+    [[800, -6500], [3000, -5500], [4800, -3585]],
+    [[2600, 400], [1800, 2200], [600, 4000]],
+    [[2600, 400], [3800, -1500], [4800, -3600]],
+  ];
+  const SEA = { x: 2300, z: 5800, rx: 2700, rz: 1900 };
+
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -44,7 +71,7 @@
   function baseHeight(x, z) {
     let h = (fbm(x * 0.017 + 3.1, z * 0.017 + 7.3) - 0.5) * 15 + (fbm(x * 0.08, z * 0.08) - 0.5) * 1.8;
     const r = Math.hypot(x, z) / RIM;
-    h += smooth(0.6, 1.02, r) * 38 * (0.7 + 0.6 * fbm(x * 0.03 + 9, z * 0.03));
+    if (r > 0.55) h += smooth(0.6, 1.02, r) * 38 * (0.7 + 0.6 * fbm(x * 0.03 + 9, z * 0.03)) * smooth(7, 30, exitDist(x, z));
     const dl = Math.hypot(x - LAKE.x, z - LAKE.z) / LAKE.r;
     h = lerp(h, -4.2, 1 - smooth(0.5, 1.15, dl));
     return h;
@@ -54,7 +81,7 @@
     { x: PLACES.shrine.x, z: PLACES.shrine.z, r: 17 },
     { x: PLACES.smith.x, z: PLACES.smith.z, r: 12 },
   ].map((f) => Object.assign(f, { h: baseHeight(f.x, f.z) }));
-  function heightAt(x, z) {
+  function valeHeight(x, z) {
     let h = baseHeight(x, z);
     for (const f of FLATS) { const d = Math.hypot(x - f.x, z - f.z) / f.r; if (d < 1.4) h = lerp(h, f.h, 1 - smooth(0.55, 1.4, d)); }
     return h;
@@ -68,11 +95,88 @@
     for (const p of PATHS) for (let i = 0; i < p.length - 1; i++) m = Math.min(m, segDist(x, z, p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]));
     return m;
   }
+  // Road segments with bounding boxes so distance checks stay cheap.
+  const ROAD_SEGS = [];
+  ROADS.forEach((p, ri) => { for (let i = 0; i < p.length - 1; i++) { const [ax, az] = p[i], [bx, bz] = p[i + 1]; ROAD_SEGS.push({ ri, i, ax, az, bx, bz, minX: Math.min(ax, bx), maxX: Math.max(ax, bx), minZ: Math.min(az, bz), maxZ: Math.max(az, bz) }); } });
+  /** Distance to the nearest road (gives up past `limit` metres). */
+  function roadDist(x, z, limit = 400) {
+    let m = limit;
+    for (const s of ROAD_SEGS) {
+      if (x < s.minX - m || x > s.maxX + m || z < s.minZ - m || z > s.maxZ + m) continue;
+      m = Math.min(m, segDist(x, z, s.ax, s.az, s.bx, s.bz));
+    }
+    return m;
+  }
+  /** Distance to the parts of the four exit roads that climb through the Vale's rim. */
+  function exitDist(x, z) {
+    let m = 1e9;
+    for (let ri = 0; ri < 4; ri++) { const p = ROADS[ri]; for (let i = 0; i < 3; i++) m = Math.min(m, segDist(x, z, p[i][0], p[i][1], p[i + 1][0], p[i + 1][1])); }
+    return m;
+  }
+  /** Height without towns or roads: rolling land, mountain ranges, the sea and the wall of peaks at the edge. */
+  function wildHeight(x, z) {
+    let elev = 0, mtn = 0, wsum = 0;
+    for (const r of REGIONS) { const d = Math.hypot(x - r.x, z - r.z) / 2400, w = Math.exp(-d * d); elev += r.elev * w; mtn += r.mtn * w; wsum += w; }
+    elev /= wsum || 1; mtn /= wsum || 1;
+    let h = elev + (fbm(x * 0.00055 + 11, z * 0.00055 + 5) - 0.5) * 34 + (fbm(x * 0.003 + 2, z * 0.003 + 9) - 0.5) * 11 + (fbm(x * 0.021, z * 0.021) - 0.5) * 2.4;
+    const ridge = 1 - Math.abs(2 * fbm(x * 0.0009 + 31, z * 0.0009 + 17) - 1);
+    const mask = clamp(fbm(x * 0.0004 + 50, z * 0.0004 + 70) * 2.6 - 1.35 + mtn, 0, 1);
+    const mount = ridge * ridge * ridge * mask * 140;
+    const sx = (x - SEA.x) / SEA.rx, sz = (z - SEA.z) / SEA.rz, sd = Math.sqrt(sx * sx + sz * sz);
+    const sea = (1 - smooth(0.85, 1.12, sd)) * 34;
+    const edge = Math.min(BOUNDS.x - Math.abs(x), BOUNDS.z - Math.abs(z));
+    const wall = (1 - smooth(60, 650, edge)) * (160 + 80 * fbm(x * 0.002, z * 0.002));
+    const dv = Math.hypot(x, z);
+    const shoulder = (1 - smooth(RIM * 1.3, 700, dv)) * 26;
+    return { h, mount, sea, wall, shoulder };
+  }
+  function wildBlend(x, z) {
+    const w = wildHeight(x, z), rd = roadDist(x, z, 220);
+    const cut = 1 - smooth(14, 200, rd); // mountains part around roads
+    let h = w.h + (w.mount + w.shoulder) * (1 - cut) - w.sea + w.wall;
+    // the road bed: smooth, never under water (causeways cross lakes and inlets)
+    const bed = Math.max(w.h - w.sea * 0.7, WATER_Y + 1.6);
+    h = lerp(h, bed, 1 - smooth(3, 16, rd));
+    return h;
+  }
+  const TOWNS = REGIONS.filter((r) => r.town).map((r) => ({ id: r.id, name: r.town, region: r.id, x: r.x, z: r.z, r: 60 }));
+  for (const t of TOWNS) t.h = Math.max(wildBlend(t.x, t.z), WATER_Y + 3);
+  function wideHeight(x, z) {
+    let h = wildBlend(x, z);
+    for (const t of TOWNS) {
+      const d = Math.hypot(x - t.x, z - t.z) / t.r;
+      if (d < 1.8) h = lerp(h, t.h, 1 - smooth(0.6, 1.8, d));
+    }
+    return h;
+  }
+  const VALE_IN = RIM * 1.05, VALE_OUT = RIM * 1.45;
+  function heightAt(x, z) {
+    const dv = Math.hypot(x, z);
+    if (dv <= VALE_IN) return valeHeight(x, z);
+    if (dv >= VALE_OUT) return wideHeight(x, z);
+    return lerp(valeHeight(x, z), wideHeight(x, z), smooth(VALE_IN, VALE_OUT, dv));
+  }
+  function regionAt(x, z) {
+    if (Math.hypot(x, z) < 1300) return REGION.vale;
+    let best = REGIONS[1], bd = 1e18;
+    for (const r of REGIONS) {
+      if (r.id === 'vale') continue; const d = (x - r.x) ** 2 + (z - r.z) ** 2; if (d < bd) { bd = d; best = r; } }
+    return best;
+  }
+  const MAX_SLOPE = 1.15;
   /** Can a character or monster stand here? */
   function walkable(x, z) {
-    const h = heightAt(x, z);
+    if (Math.abs(x) > BOUNDS.x - 40 || Math.abs(z) > BOUNDS.z - 40) return false;
     const px = (x - POND.x) / POND.rx, pz = (z - POND.z) / POND.rz;
-    return Math.hypot(x, z) < RIM - 8 && h < 15 && h > WATER_Y - 0.5 && px * px + pz * pz > 1;
+    if (px * px + pz * pz <= 1) return false;
+    const h = heightAt(x, z);
+    const dv = Math.hypot(x, z);
+    if (dv < VALE_OUT) {
+      // Inside the Vale only Glasswater Lake is water; dips elsewhere are dry ground.
+      if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 1.25 && h < WATER_Y - 0.5) return false;
+    } else if (h < WATER_Y - 0.4) return false;
+    const sl = Math.max(Math.abs(heightAt(x + 1.5, z) - h), Math.abs(heightAt(x, z + 1.5) - h)) / 1.5;
+    return sl < MAX_SLOPE;
   }
 
   // ===================================================================== people + objects
@@ -102,6 +206,50 @@
   }
   const SPHERES = SPHERE_SPOTS.map(([x, z], i) => Object.assign({ id: 'ap' + i }, settle(x, z)));
   for (const k of ['sig1', 'sig2']) Object.assign(OBJECTS[k], settle(OBJECTS[k].x, OBJECTS[k].z));
+
+  // ---- Seeded random numbers so the server and every player build the same world
+  function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+  // ---- Town layouts: an inn and cottages in a ring, leaving gaps where roads come in.
+  const INNKEEPERS = {
+    brightmoor: { id: 'inn_millbrook', name: 'Hesta Barrow', look: { robe: '#7a5a2a', trim: '#f5d76e', hat: '#5a3a1a', skin: '#e8c3a0' }, prey: 'thornback', count: 5 },
+    saltmere: { id: 'inn_saltmere', name: 'Old Corwin', look: { robe: '#2f5f7a', trim: '#e8e4f0', hood: true, skin: '#c99a74', beard: '#e8e4f0' }, prey: 'stormhound', count: 4 },
+    duskwood: { id: 'inn_lanternfall', name: 'Mirelle Vane', look: { robe: '#3a2a5a', trim: '#a983ff', hat: '#2a1a48', skin: '#d8b39a', lantern: true }, prey: 'shadekit', count: 5 },
+    ashen: { id: 'inn_cinderholt', name: 'Garrick Coal', look: { robe: '#4a3a34', trim: '#e8733a', hood: true, skin: '#a87a5a' }, prey: 'emberkit', count: 5 },
+    frostfell: { id: 'inn_rimeguard', name: 'Sigrun Ashe', look: { robe: '#dfe9f4', trim: '#5f8fbf', hat: '#9fc3e6', skin: '#f0d6c0' }, prey: 'frostfawn', count: 5 },
+    starhollow: { id: 'inn_starhollow', name: 'Astra Quill', look: { robe: '#2e3c7c', trim: '#f5d76e', hat: '#1e2a5c', skin: '#e8c3a0', staff: '#f5d76e' }, prey: 'runeowl', count: 5 },
+  };
+  for (const t of TOWNS) {
+    const R = rng(Math.abs(Math.round(t.x * 7 + t.z * 13)) + 99);
+    // directions roads arrive from
+    const roadAngles = [];
+    for (const sg of ROAD_SEGS) for (const [ax, az, bx, bz] of [[sg.ax, sg.az, sg.bx, sg.bz], [sg.bx, sg.bz, sg.ax, sg.az]]) if (Math.hypot(ax - t.x, az - t.z) < 30) roadAngles.push(Math.atan2(bx - ax, bz - az));
+    const free = (a) => roadAngles.every((r) => { let d = Math.abs(a - r) % (Math.PI * 2); if (d > Math.PI) d = Math.PI * 2 - d; return d > 0.55; });
+    const slots = [];
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + 0.2; if (free(a)) slots.push(a); }
+    t.buildings = slots.map((a, i) => {
+      const r = i === 0 ? 26 : 22 + R() * 5;
+      return { kind: i === 0 ? 'inn' : 'cottage', x: t.x + Math.sin(a) * r, z: t.z + Math.cos(a) * r, rot: a + Math.PI, a };
+    });
+    const inn = t.buildings[0];
+    t.lamps = [0, 1, 2, 3, 4, 5].map((i) => { const a = (i / 6) * Math.PI * 2 + 0.5; return { x: t.x + Math.sin(a) * 11, z: t.z + Math.cos(a) * 11 }; }).filter((l) => free(Math.atan2(l.x - t.x, l.z - t.z)));
+    const ik = INNKEEPERS[t.region];
+    if (ik && inn) {
+      NPCS[ik.id] = { name: ik.name, title: `${t.name} Inn`, x: t.x + Math.sin(inn.a) * 17, z: t.z + Math.cos(inn.a) * 17, look: ik.look, town: t.id };
+    }
+    OBJECTS['ws_' + t.id] = { name: `${t.name} Wayshrine`, x: t.x, z: t.z, r: 5, wayshrine: true, region: t.region };
+  }
+  // The summoning circle is the Vale's wayshrine. Wild wayshrines stand beside the roads.
+  OBJECTS.hearth.wayshrine = true; OBJECTS.hearth.region = 'vale'; OBJECTS.hearth.travelName = 'Emberhollow (Summoning Circle)';
+  const WILD_SHRINES = [['ws_southroad', 'Southroad Wayshrine', 0, 3], ['ws_eastway', 'Eastway Wayshrine', 1, 3], ['ws_northpass', 'Northpass Wayshrine', 2, 3], ['ws_westway', 'Westway Wayshrine', 3, 4],
+    ['ws_fork', 'Brightmoor Fork Wayshrine', 7, 1], ['ws_glacier', 'Glacier Gate Wayshrine', 6, 1], ['ws_ridge', 'Cinder Ridge Wayshrine', 5, 1], ['ws_mire', 'Mire Road Wayshrine', 4, 1]];
+  for (const [id, name, ri, pi] of WILD_SHRINES) {
+    const [x, z] = ROADS[ri][pi], [nx, nz] = ROADS[ri][pi + 1] || ROADS[ri][pi - 1];
+    const L = Math.hypot(nx - x, nz - z) || 1;
+    const ox = (nz - z) / L * 9, oz = -(nx - x) / L * 9; // beside the road, not on it
+    OBJECTS[id] = { name, x: x + ox, z: z + oz, r: 5, wayshrine: true, region: regionAt(x, z).id };
+  }
+  const WAYSHRINES = Object.keys(OBJECTS).filter((k) => OBJECTS[k].wayshrine);
 
   // ===================================================================== magic
   const RANKS = { F: '#a9adb5', E: '#79d18a', D: '#6aaaf2', C: '#bb8af2', B: '#f2a64a', A: '#f26a6a', S: '#f5d76e' };
@@ -165,7 +313,17 @@
    */
   const SPECIES = {
     emberkit: { name: 'Emberkit', rank: 'D', el: 'fire', hp: 300, pips: 2, summon: { hp: 260, dmg: [60, 85] }, moves: [{ name: 'Ember Bite', pips: 0, dmg: [50, 70] }],
-      lore: 'A fox kit with a live coal in its tail. It answers the first call of any newly woken Book.' },
+      lore: 'A fox kit with a live coal in its tail. The first page of an Ember wizard\'s Book.' },
+    sparkpup: { name: 'Sparkpup', rank: 'D', el: 'storm', hp: 300, pips: 2, summon: { hp: 240, dmg: [70, 95] }, moves: [{ name: 'Static Nip', pips: 0, dmg: [55, 75] }],
+      lore: 'A storm pup that crackles when petted. The first page of a Tempest wizard\'s Book.' },
+    frostfawn: { name: 'Frostfawn', rank: 'D', el: 'ice', hp: 320, pips: 2, summon: { hp: 300, dmg: [50, 70] }, moves: [{ name: 'Rime Kick', pips: 0, dmg: [45, 62] }],
+      lore: 'A fawn with frost on its antlers. The first page of a Frost wizard\'s Book.' },
+    sproutling: { name: 'Sproutling', rank: 'D', el: 'earth', hp: 320, pips: 2, summon: { hp: 290, dmg: [50, 70] }, moves: [{ name: 'Vine Slap', pips: 0, dmg: [45, 62] }, { name: 'Bloom', pips: 2, heal: 90 }],
+      lore: 'A bud that learned to walk. The first page of a Verdant wizard\'s Book.' },
+    shadekit: { name: 'Shadekit', rank: 'D', el: 'shadow', hp: 290, pips: 2, summon: { hp: 250, dmg: [60, 85] }, moves: [{ name: 'Night Claw', pips: 0, dmg: [50, 70] }],
+      lore: 'A cat made of dusk with two lantern eyes. The first page of an Umbral wizard\'s Book.' },
+    runeowl: { name: 'Runeowl', rank: 'D', el: 'arcane', hp: 290, pips: 2, summon: { hp: 250, dmg: [60, 85] }, moves: [{ name: 'Glyph Peck', pips: 0, dmg: [50, 70] }],
+      lore: 'An owl whose feathers are written in runes. The first page of an Arcane wizard\'s Book.' },
     mossling: { name: 'Mossling', rank: 'F', el: 'earth', hp: 180, pips: 1, summon: { hp: 170, dmg: [30, 45] },
       moves: [{ name: 'Tackle', pips: 0, dmg: [32, 48] }, { name: 'Mossy Mend', pips: 2, heal: 80 }],
       lore: 'Soft, round and mostly moss. Herds of them roll down the vale after rain.' },
@@ -185,7 +343,16 @@
       moves: [{ name: 'Ink Lash', pips: 0, dmg: [65, 85] }, { name: 'Unwrite', pips: 2, dmg: [150, 180], drain: 0.5 }, { name: 'Black Page', pips: 4, dmg: [140, 170], all: true }],
       lore: 'A servant of the Archivist, written into being. No free Book can bind it.' },
   };
-  const BESTIARY = ['emberkit', 'mossling', 'gloomwisp', 'thornback', 'stormhound', 'valewyrm', 'inkshade'];
+  const BESTIARY = ['emberkit', 'sparkpup', 'frostfawn', 'sproutling', 'shadekit', 'runeowl', 'mossling', 'gloomwisp', 'thornback', 'stormhound', 'valewyrm', 'inkshade'];
+  // The first summon your Book gives you matches your school.
+  const STARTERS = {
+    ember: { sp: 'emberkit', intro: 'A fox kit with a burning tail climbs out of the pages.' },
+    tempest: { sp: 'sparkpup', intro: 'A crackling storm pup bounds out of the pages, sparks in its fur.' },
+    frost: { sp: 'frostfawn', intro: 'A fawn with frosted antlers steps out of the pages on silent hooves.' },
+    verdant: { sp: 'sproutling', intro: 'A little walking bud unfurls out of the pages and waves a leaf at you.' },
+    umbral: { sp: 'shadekit', intro: 'A cat made of dusk slips out of the pages, its lantern eyes on you.' },
+    arcane: { sp: 'runeowl', intro: 'An owl inked with glowing runes flutters up out of the pages.' },
+  };
   const BIND_BASE = { F: 0.9, E: 0.78, D: 0.62, C: 0.46, B: 0.3, A: 0.15, S: 0 };
   const REWARD = { F: { xp: 40, gold: 8 }, E: { xp: 60, gold: 12 }, D: { xp: 90, gold: 18 }, C: { xp: 140, gold: 30 }, B: { xp: 420, gold: 120 } };
 
@@ -196,9 +363,29 @@
     ['gloomwisp', 60, 20], ['stormhound', 60, -70], ['stormhound', -60, -80], ['stormhound', 20, -66], ['thornback', -80, 40],
     ['gloomwisp', 90, 60], ['valewyrm', -58, 22], ['inkshade', -50, -45], ['inkshade', 36, -52], ['inkshade', 70, 50],
   ];
+  // Each region beyond the Vale gets its own monsters, tougher the farther you go. [species, x, z, level]
+  (function regionSpawns() {
+    const R = rng(4242);
+    for (const reg of REGIONS) {
+      const vale = reg.id === 'vale';
+      let n = 0, guard = 0;
+      while (n < (vale ? 14 : 22) && guard++ < 4000) {
+        const a = R() * Math.PI * 2, d = vale ? 260 + R() * 1000 : 90 + Math.sqrt(R()) * 1500, x = reg.x + Math.sin(a) * d, z = reg.z + Math.cos(a) * d;
+        if (regionAt(x, z) !== reg || !walkable(x, z) || heightAt(x, z) < WATER_Y + 0.5) continue;
+        if (TOWNS.some((t) => Math.hypot(x - t.x, z - t.z) < 80)) continue;
+        // pairs on the road, more out in the wilds
+        const sp = reg.species[Math.floor(R() * reg.species.length)];
+        const lv = reg.lv[0] + Math.floor(R() * (reg.lv[1] - reg.lv[0] + 1));
+        SPAWNS.push([sp, Math.round(x), Math.round(z), lv]);
+        n++;
+      }
+    }
+  })();
 
   // ===================================================================== progression
   const MAX_LEVEL = 20;
+  /** Monsters above level 1 get more health, hit harder and give more rewards. */
+  const mobScale = (lv) => ({ hp: 1 + 0.3 * ((lv || 1) - 1), dmg: 1 + 0.09 * ((lv || 1) - 1), reward: 1 + 0.25 * ((lv || 1) - 1) });
   const xpToNext = (lvl) => Math.round(120 * Math.pow(lvl, 1.45));
   const maxHp = (lvl) => 450 + 55 * (lvl - 1);
   const levelDamage = (lvl) => 1 + 0.04 * (lvl - 1);
@@ -281,6 +468,22 @@
     ] },
   };
 
+  for (const t of TOWNS) {
+    const ik = INNKEEPERS[t.region];
+    if (!ik) continue;
+    const reg = REGION[t.region], sp = SPECIES[ik.prey];
+    QUESTS['bounty_' + t.region] = {
+      title: `${t.name} Bounty`, giver: ik.id, needBook: true, region: t.region,
+      reward: { xp: 200 + reg.lv[0] * 90, gold: 60 + reg.lv[0] * 25 },
+      offer: [`Welcome to ${t.name}, traveller. Rooms are cheap, trouble is not.`, `${sp.name}s keep raiding the roads of ${reg.name}. Defeat ${ik.count} of them and the bounty is yours.`],
+      thanks: [`${ik.count} ${sp.name}s! The roads of ${reg.name} owe you. Here's the bounty, and a meal on the house.`],
+      steps: [
+        { type: 'event', event: 'win:' + ik.prey, count: ik.count, text: `Defeat ${ik.count} ${sp.name}s around ${t.name} (${reg.name}, level ${reg.lv[0]}-${reg.lv[1]}).` },
+        { type: 'talk', npc: ik.id, text: `Collect the bounty from ${ik.name} at the ${t.name} Inn.` },
+      ],
+    };
+  }
+
   // ===================================================================== cosmetics (look only, no stats)
   /*
    * slot: hat | robe | staff | back | pet | mount. style tells the game page how to draw it.
@@ -314,12 +517,13 @@
     pet_wisp: { slot: 'pet', name: 'Lantern Wisp', style: 'wisp', cost: 0, from: 'Rare drop: Gloomwisp' },
     pet_kit: { slot: 'pet', name: 'Emberkit Pup', style: 'kit', cost: 0, from: 'Quest: Ink in the Vale / The Archivist\'s Errand' },
     mount_none: { slot: 'mount', name: 'On foot', style: 'none', cost: 0, starter: true },
+    mount_pony: { slot: 'mount', name: 'Traveller\'s Pony', style: 'pony', cost: 0, starter: true },
     mount_horse: { slot: 'mount', name: 'Ashen Horse', style: 'horse', cost: 400 },
     mount_stag: { slot: 'mount', name: 'Vale Stag', style: 'stag', cost: 0, from: 'Quest: What Sleeps in Glasswater' },
     mount_wolf: { slot: 'mount', name: 'Storm Wolf', style: 'wolf', cost: 0, from: 'Very rare drop: Stormhound' },
   };
   const COSMETIC_SLOTS = ['hat', 'robe', 'staff', 'back', 'pet', 'mount'];
-  const MOUNT_SPEED = 1.7; // times walking speed
+  const MOUNT_SPEED = 2.6; // times walking speed (the world is big)
   /** Monster drops: species -> [[cosmetic id, chance]] */
   const DROPS = {
     inkshade: [['hat_ink', 0.12]],
@@ -375,7 +579,8 @@
 
   return {
     RIM, WATER_Y, LAKE, POND, SPAWN, PLACES, PATHS, FLATS, NPCS, OBJECTS, SPHERES,
-    RANKS, SCHOOLS, CARDS, SPECIES, BESTIARY, BIND_BASE, REWARD, SPAWNS,
+    BOUNDS, REGIONS, REGION, ROADS, TOWNS, SEA, WAYSHRINES, INNKEEPERS, roadDist, regionAt, rng, mobScale, VALE_OUT,
+    RANKS, SCHOOLS, CARDS, SPECIES, STARTERS, BESTIARY, BIND_BASE, REWARD, SPAWNS,
     MAX_LEVEL, MAX_SLOTS, UPGRADES, QUESTS, SHOP,
     COSMETICS, COSMETIC_SLOTS, MOUNT_SPEED, DROPS, DYES, DYE_COST, defaultLook, HOUSES, FURNITURE, MAX_FURNITURE,
     clamp, lerp, smooth, fbm, heightAt, pathDist, walkable,

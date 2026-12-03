@@ -50,7 +50,14 @@ class FileStore {
     this.timer = setTimeout(() => { this.timer = null; fs.writeFile(this.file, JSON.stringify(this.db), () => {}); }, 500);
   }
   async getAccount(u) { return this.db.accounts[u] || null; }
-  async createAccount(a) { if (this.db.accounts[a.username]) return false; this.db.accounts[a.username] = a; this._write(); return true; }
+  async createAccount(a) {
+    if (this.db.accounts[a.username]) return false;
+    if (a.email && Object.values(this.db.accounts).some((x) => x.email === a.email)) return false;
+    this.db.accounts[a.username] = a; this._write(); return true;
+  }
+  async findByEmail(email) { return Object.values(this.db.accounts).find((x) => x.email === email) || null; }
+  async setPassword(u, salt, hash) { const a = this.db.accounts[u]; if (!a) return; a.salt = salt; a.hash = hash; this._write(); }
+  async deleteSessionsFor(u) { for (const [t, v] of Object.entries(this.db.sessions)) if (v.username === u) delete this.db.sessions[t]; this._write(); }
   async saveSession(token, username, expires) { this.db.sessions[token] = { username, expires }; this._write(); }
   async getSession(token) { return this.db.sessions[token] || null; }
   async deleteSession(token) { delete this.db.sessions[token]; this._write(); }
@@ -72,13 +79,18 @@ class PgStore {
     await this.pool.query(`CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, username TEXT NOT NULL, expires BIGINT NOT NULL)`);
     await this.pool.query(`CREATE TABLE IF NOT EXISTS characters (username TEXT PRIMARY KEY, name TEXT NOT NULL, data JSONB NOT NULL, updated BIGINT NOT NULL)`);
     await this.pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS characters_name_lower ON characters (lower(name))`);
+    await this.pool.query(`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS email TEXT`);
+    await this.pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS accounts_email ON accounts (email) WHERE email IS NOT NULL`);
     return this;
   }
   async getAccount(u) { const r = await this.pool.query('SELECT * FROM accounts WHERE username=$1', [u]); return r.rows[0] || null; }
   async createAccount(a) {
-    const r = await this.pool.query('INSERT INTO accounts (username, salt, hash, created) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING username', [a.username, a.salt, a.hash, a.created]);
+    const r = await this.pool.query('INSERT INTO accounts (username, salt, hash, created, email) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING username', [a.username, a.salt, a.hash, a.created, a.email || null]);
     return r.rowCount === 1;
   }
+  async findByEmail(email) { const r = await this.pool.query('SELECT * FROM accounts WHERE email=$1', [email]); return r.rows[0] || null; }
+  async setPassword(u, salt, hash) { await this.pool.query('UPDATE accounts SET salt=$2, hash=$3 WHERE username=$1', [u, salt, hash]); }
+  async deleteSessionsFor(u) { await this.pool.query('DELETE FROM sessions WHERE username=$1', [u]); }
   async saveSession(token, username, expires) { await this.pool.query('INSERT INTO sessions (token, username, expires) VALUES ($1,$2,$3) ON CONFLICT (token) DO UPDATE SET expires=$3', [token, username, expires]); }
   async getSession(token) { const r = await this.pool.query('SELECT username, expires FROM sessions WHERE token=$1', [token]); return r.rows[0] ? { username: r.rows[0].username, expires: Number(r.rows[0].expires) } : null; }
   async deleteSession(token) { await this.pool.query('DELETE FROM sessions WHERE token=$1', [token]); }
@@ -103,7 +115,7 @@ const SESSION_DAYS = 30;
 function createCore(opts) {
   const store = opts.store;
   const transport = opts.transport; // { send(connId, event, data), broadcast(event, data), kick(connId), count() }
-  const config = Object.assign({ maxPlayers: 60, tickMs: 100, maxSpeed: 16 }, opts.config || {});
+  const config = Object.assign({ maxPlayers: 60, tickMs: 100, maxSpeed: 22 }, opts.config || {});
   const now = opts.now || (() => Date.now());
 
   const players = new Map(); // connId -> player
@@ -126,27 +138,79 @@ function createCore(opts) {
     await store.saveSession(token, username, now() + SESSION_DAYS * 864e5);
     return token;
   }
+  const EMAIL_RE = /^[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[a-zA-Z]{2,24}$/;
+  const resets = new Map(); // sha256(reset token) -> { username, expires }
+  const RESET_MS = 60 * 60 * 1000;
+  const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
   async function register(body) {
     const username = String((body && body.username) || '').trim();
+    const email = String((body && body.email) || '').trim().toLowerCase();
     const password = String((body && body.password) || '');
+    if (!EMAIL_RE.test(email) || email.length > 200) return { error: 'Enter a real email address. It is used to reset your password.' };
     if (!USER_RE.test(username)) return { error: 'Usernames are 3 to 16 letters, numbers or underscores.' };
     if (password.length < 6 || password.length > 100) return { error: 'Passwords need at least 6 characters.' };
     const u = username.toLowerCase();
+    if (await store.findByEmail(email)) return { error: 'That email already has an account. Log in, or use Forgot password.' };
     const salt = crypto.randomBytes(16).toString('hex');
     const hash = await scrypt(password, salt);
-    const ok = await store.createAccount({ username: u, salt, hash, created: now() });
+    const ok = await store.createAccount({ username: u, email, salt, hash, created: now() });
     if (!ok) return { error: 'That username is taken.' };
     return { token: await newSession(u), username: u, character: null };
   }
   async function login(body) {
-    const u = String((body && body.username) || '').trim().toLowerCase();
+    const id = String((body && body.username) || '').trim().toLowerCase();
     const password = String((body && body.password) || '');
-    const acc = await store.getAccount(u);
-    if (!acc) return { error: 'Wrong username or password.' };
+    const acc = id.includes('@') ? await store.findByEmail(id) : await store.getAccount(id);
+    if (!acc) return { error: 'Wrong username, email or password.' };
     const hash = await scrypt(password, acc.salt);
-    if (!safeEqual(hash, acc.hash)) return { error: 'Wrong username or password.' };
+    if (!safeEqual(hash, acc.hash)) return { error: 'Wrong username, email or password.' };
+    const u = acc.username;
     const character = await store.getCharacter(u);
     return { token: await newSession(u), username: u, character };
+  }
+  /** Email a one-hour reset link. Always answers the same way so nobody can test which emails have accounts. */
+  async function forgot(body) {
+    const email = String((body && body.email) || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) return { error: 'Enter the email you signed up with.' };
+    if (!opts.mailer) return { error: 'Password reset email is not set up on this server yet. Ask the Keystone Arcade admin.' };
+    const sent = { ok: true, message: 'If that email has an account, a reset link is on its way. Check your inbox (and spam).' };
+    const acc = await store.findByEmail(email);
+    if (!acc) return sent;
+    const token = crypto.randomBytes(24).toString('hex');
+    for (const [k, v] of resets) if (v.username === acc.username || v.expires < now()) resets.delete(k);
+    resets.set(sha(token), { username: acc.username, expires: now() + RESET_MS });
+    const base = (config.publicUrl || 'https://keystone-server-o2ez.onrender.com/').replace(/\/?$/, '/');
+    const link = `${base}?reset=${token}`;
+    try {
+      await opts.mailer({
+        to: email,
+        subject: 'Reset your Keystone Realms password',
+        text: `Hello ${acc.username},\n\nSomeone (hopefully you) asked to reset the password for your Keystone Realms account.\n\nSet a new password here (the link works for 1 hour):\n${link}\n\nIf you didn't ask for this, you can ignore this email. Your password won't change.\n\n- Keystone Realms`,
+        html: `<div style="font-family:Georgia,serif;max-width:520px;margin:auto;padding:24px;background:#f5ead2;color:#2b1e14;border-radius:10px">
+<h1 style="font-weight:normal;margin:0 0 12px">Keystone Realms</h1>
+<p>Hello <b>${acc.username}</b>,</p>
+<p>Someone (hopefully you) asked to reset the password for your Keystone Realms account.</p>
+<p style="text-align:center;margin:26px 0"><a href="${link}" style="background:#e8823a;color:#1b0f06;padding:12px 22px;border-radius:8px;text-decoration:none;font-size:18px">Set a new password</a></p>
+<p style="font-size:14px">This link works for 1 hour. If you didn't ask for this, ignore this email and your password won't change.</p>
+<p style="font-size:14px">- Keystone Realms</p></div>`,
+      });
+    } catch (e) {
+      console.error('reset email failed:', e.message);
+      return { error: 'Could not send the email right now. Try again in a few minutes.' };
+    }
+    return sent;
+  }
+  async function resetPassword(body) {
+    const token = String((body && body.token) || '');
+    const password = String((body && body.password) || '');
+    const r = resets.get(sha(token));
+    if (!r || r.expires < now()) return { error: 'This reset link has expired or was already used. Ask for a new one.' };
+    if (password.length < 6 || password.length > 100) return { error: 'Passwords need at least 6 characters.' };
+    resets.delete(sha(token));
+    const salt = crypto.randomBytes(16).toString('hex');
+    await store.setPassword(r.username, salt, await scrypt(password, salt));
+    await store.deleteSessionsFor(r.username); // log out everywhere else
+    return { token: await newSession(r.username), username: r.username, character: await store.getCharacter(r.username) };
   }
   async function verify(token) {
     if (typeof token !== 'string' || token.length < 20) return null;
@@ -185,7 +249,10 @@ function createCore(opts) {
   // --------------------------------------------------------------- characters in play
   function fixCharacter(ch) {
     ch.look = Object.assign(World.defaultLook(ch.school), ch.look || {});
-    ch.wardrobe = ch.wardrobe || Object.keys(World.COSMETICS).filter((k) => World.COSMETICS[k].starter);
+    ch.wardrobe = ch.wardrobe || [];
+    for (const k of Object.keys(World.COSMETICS)) if (World.COSMETICS[k].starter && !ch.wardrobe.includes(k)) ch.wardrobe.push(k);
+    ch.shrines = (ch.shrines || ['hearth']).filter((k) => World.OBJECTS[k] && World.OBJECTS[k].wayshrine);
+    if (!ch.shrines.includes('hearth')) ch.shrines.unshift('hearth');
     ch.house = ch.house || { type: 'cottage', owned: ['cottage'], items: [] };
     ch.furniture = ch.furniture || {};
     ch.quests = ch.quests || {}; ch.done = ch.done || {}; ch.taken = ch.taken || {}; ch.seen = ch.seen || {};
@@ -211,7 +278,7 @@ function createCore(opts) {
   function changed(p) { sendChar(p); markSave(p); }
 
   function snapshotPlayers() { const out = []; for (const p of players.values()) out.push(joinTuple(p)); return out; }
-  function snapshotMobs() { const out = []; for (const m of mobs.values()) if (m.alive) out.push([m.id, m.sp, round2(m.x), round2(m.z), round2(m.dir)]); return out; }
+  function snapshotMobs() { const out = []; for (const m of mobs.values()) if (m.alive) out.push([m.id, m.sp, round2(m.x), round2(m.z), round2(m.dir), m.lvl]); return out; }
   function snapshotDuels() { const out = []; for (const d of duels.values()) if (!d.over) out.push([d.id, round2(d.cx), round2(d.cz), round2(d.dx), round2(d.dz), d.mobId]); return out; }
 
   async function connect(connId, username) {
@@ -238,14 +305,14 @@ function createCore(opts) {
     pending.push([OP.JOIN, ...joinTuple(p)]);
     return {
       selfId: p.id, serverTime: t, tickMs: config.tickMs, maxSpeed: config.maxSpeed,
-      world: { minX: -World.RIM, minZ: -World.RIM, width: World.RIM * 2, height: World.RIM * 2 },
+      world: { minX: -World.BOUNDS.x, minZ: -World.BOUNDS.z, width: World.BOUNDS.x * 2, height: World.BOUNDS.z * 2 },
       character: ch, players: snapshotPlayers(), mobs: snapshotMobs(), duels: snapshotDuels(),
     };
   }
   function spectate() {
     spectators++;
     return { selfId: 0, serverTime: now(), tickMs: config.tickMs, maxSpeed: config.maxSpeed,
-      world: { minX: -World.RIM, minZ: -World.RIM, width: World.RIM * 2, height: World.RIM * 2 }, players: snapshotPlayers(), mobs: snapshotMobs(), duels: snapshotDuels() };
+      world: { minX: -World.BOUNDS.x, minZ: -World.BOUNDS.z, width: World.BOUNDS.x * 2, height: World.BOUNDS.z * 2 }, players: snapshotPlayers(), mobs: snapshotMobs(), duels: snapshotDuels() };
   }
   function unspectate() { spectators = Math.max(0, spectators - 1); }
 
@@ -398,7 +465,7 @@ function createCore(opts) {
       const step = stepOf(ch, qid);
       if (!step || step.npc !== id) continue;
       if (step.type === 'talk') {
-        const lines = TURN_IN[qid] ? TURN_IN[qid](ch) : [L(npc.name, 'Well done.')];
+        const lines = TURN_IN[qid] ? TURN_IN[qid](ch) : Q[qid].thanks ? Q[qid].thanks.map((t) => L(npc.name, t)) : [L(npc.name, 'Well done.')];
         openDialog(p, id, lines);
         advance(p, qid);
         return changed(p);
@@ -419,7 +486,7 @@ function createCore(opts) {
       if (q.giver !== id || q.main || ch.quests[qid] || ch.done[qid]) continue;
       if (q.faction && q.faction !== ch.faction) continue;
       if (q.needBook && !ch.hasBook) continue;
-      const offer = OFFERS[qid];
+      const offer = OFFERS[qid] || (q.offer && q.offer.map((t) => L(npc.name, t)));
       if (!offer) continue;
       return openDialog(p, id, offer, [{ label: 'I will do it.', value: 'accept:' + qid }, { label: 'Not now.', value: 'no' }]);
     }
@@ -480,6 +547,21 @@ function createCore(opts) {
     }
   }
 
+  // --------------------------------------------------------------- fast travel
+  function onTravel(p, data) {
+    const id = data && data.id, to = World.OBJECTS[id];
+    if (!to || !to.wayshrine || p.duelId || p.zone !== 'world' || !p.ch.shrines.includes(id)) return;
+    // You can only set off from a wayshrine you are standing at.
+    const at = World.WAYSHRINES.some((k) => { const o = World.OBJECTS[k]; return near(p, o.x, o.z, o.r + 3); });
+    if (!at) return toast(p, 'Stand at a wayshrine to travel.');
+    let x = to.x, z = to.z + 6;
+    for (let i = 0; i < 12 && !World.walkable(x, z); i++) { const a = i * 0.52; x = to.x + Math.sin(a) * 6; z = to.z + Math.cos(a) * 6; }
+    p.cool = now() + 3000; // a moment's grace before monsters notice you
+    teleport(p, round2(x), round2(z));
+    toast(p, `You step through the wayshrine to ${to.travelName || to.name.replace(' Wayshrine', '')}.`);
+    markSave(p);
+  }
+
   // --------------------------------------------------------------- world objects
   function onInteract(p, data) {
     const id = data && data.id;
@@ -490,12 +572,13 @@ function createCore(opts) {
       const step = stepOf(ch, 'main1');
       if (!step || step.obj !== 'shrine_book') return openDialog(p, id, [L('', ch.hasBook ? 'The pedestal is empty. Your Book hums at your side.' : 'A cold stone pedestal.')]);
       ch.hasBook = true;
-      const kit = { uid: ch.uid++, sp: 'emberkit', up: { vigor: 0, fang: 0 }, hc: false };
+      const starter = World.STARTERS[ch.school] || World.STARTERS.ember, ssp = World.SPECIES[starter.sp];
+      const kit = { uid: ch.uid++, sp: starter.sp, up: { vigor: 0, fang: 0 }, hc: false };
       ch.team.push(kit);
-      ch.seen.emberkit = true;
+      ch.seen[starter.sp] = true;
       openDialog(p, id, [
         L('The Book of Summoning', `A new reader. Then let the first page answer. And let your ${World.SCHOOLS[ch.school].name} magic wake.`),
-        L('', 'A fox kit with a burning tail climbs out of the pages. Emberkit, rank D, is bound to you. Your spell cards flare to life.'),
+        L('', `${starter.intro} ${ssp.name}, rank ${ssp.rank}, is bound to you. Your spell cards flare to life.`),
         L('The Book of Summoning', 'Walk into a wild monster to start a duel. Each round, pick one card. Spells cost pips; you gain a pip every round. Summon cards call your bound monsters to fight beside you.'),
         L('The Archivist', 'Another Book wakes in the Hollow Vale. How thoughtful of you to dig it up for me.', true),
         L('The Archivist', 'Keep it warm, little reader. My Inkbound will collect it soon.', true),
@@ -503,9 +586,12 @@ function createCore(opts) {
       advance(p, 'main1');
       return changed(p);
     }
-    if (id === 'hearth') {
+    if (obj.wayshrine) {
       ch.hp = World.maxHp(ch.level);
-      toast(p, 'You rest in the glow of the summoning circle. Fully healed.');
+      const fresh = !ch.shrines.includes(id);
+      if (fresh) ch.shrines.push(id);
+      toast(p, fresh ? `Wayshrine found: ${obj.travelName || obj.name}. You can travel here from any wayshrine. Fully healed.` : id === 'hearth' ? 'You rest in the glow of the summoning circle. Fully healed.' : 'The wayshrine hums. Fully healed.');
+      transport.send(p.connId, 'open_travel', { here: id, list: ch.shrines });
       return changed(p);
     }
     if (id === 'sleeper') {
@@ -727,9 +813,9 @@ function createCore(opts) {
 
   // --------------------------------------------------------------- monsters
   function spawnMobs() {
-    for (const [sp, x, z] of World.SPAWNS) {
+    for (const [sp, x, z, lvl] of World.SPAWNS) {
       const id = nextMobId++;
-      mobs.set(id, { id, sp, home: { x, z }, x, z, dir: Math.random() * 6.28, alive: true, respawnAt: 0, duelId: null, timer: rnd(0, 3), wander: false, cool: 0 });
+      mobs.set(id, { id, sp, lvl: lvl || 1, home: { x, z }, x, z, dir: Math.random() * 6.28, alive: true, respawnAt: 0, duelId: null, timer: rnd(0, 3), wander: false, cool: 0 });
     }
   }
   function mobWalkable(m, x, z) {
@@ -742,15 +828,19 @@ function createCore(opts) {
   }
   function mobTick(dt) {
     const t = now();
+    const awake = [];
+    for (const p of players.values()) if (p.zone === 'world') awake.push(p);
     for (const m of mobs.values()) {
       if (!m.alive) {
         if (m.respawnAt && t > m.respawnAt) {
           m.alive = true; m.respawnAt = 0; m.x = m.home.x; m.z = m.home.z;
-          pending.push([OP.MOB_SPAWN, m.id, m.sp, m.x, m.z, round2(m.dir)]);
+          pending.push([OP.MOB_SPAWN, m.id, m.sp, m.x, m.z, round2(m.dir), m.lvl]);
         }
         continue;
       }
       if (m.duelId) continue;
+      // Monsters far from every player doze, so a big world costs nothing when it's empty.
+      if (!awake.some((p) => Math.abs(p.x - m.x) < 180 && Math.abs(p.z - m.z) < 180)) continue;
       let target = null, best = m.sp === 'valewyrm' ? 9 : 10;
       if (t > m.cool) {
         for (const p of players.values()) {
@@ -800,7 +890,8 @@ function createCore(opts) {
     const d = {
       id: nextDuelId++, mobId: m.id, sp: m.sp, mx: m.x, mz: m.z, dx, dz, cx: m.x + dx * 3, cz: m.z + dz * 3,
       order: [], states: new Map(), round: 1, phase: 'plan', deadline: now() + PLAN_MS, over: false,
-      mob: { hp: sp.hp, maxHp: sp.hp, pips: 1, ward: 0, hex: 0, burns: [] },
+      mob: { hp: Math.round(sp.hp * World.mobScale(m.lvl).hp), maxHp: Math.round(sp.hp * World.mobScale(m.lvl).hp), pips: 1, ward: 0, hex: 0, burns: [] },
+      lvl: m.lvl || 1,
     };
     duels.set(d.id, d);
     m.duelId = d.id;
@@ -1052,7 +1143,7 @@ function createCore(opts) {
           else {
             const hitList = mv.all ? targets : [pick(targets)];
             for (const t of hitList) {
-              const dmg = hitAlly(t, Math.round(rndInt(mv.dmg[0], mv.dmg[1]) * power));
+              const dmg = hitAlly(t, Math.round(rndInt(mv.dmg[0], mv.dmg[1]) * power * World.mobScale(d.lvl).dmg));
               ev.hits.push(Object.assign(allyRef(t), { dmg, down: t.kind === 'p' ? t.st.down : t.s.down }));
               if (mv.hex && t.kind === 'p') t.st.hex = 2;
               if (mv.drain) { const h = Math.round(dmg * mv.drain); d.mob.hp = Math.min(d.mob.maxHp, d.mob.hp + h); ev.heals.push({ m: true, amt: h }); }
@@ -1111,7 +1202,8 @@ function createCore(opts) {
       loseHardcoreSummons(p, st);
       const res = { id: d.id, result: outcome, sp: d.sp };
       if (outcome === 'win' || outcome === 'bound') {
-        const r = World.REWARD[sp.rank] || World.REWARD.C;
+        const r0 = World.REWARD[sp.rank] || World.REWARD.C, k = World.mobScale(d.lvl).reward;
+        const r = { xp: Math.round(r0.xp * k), gold: Math.round(r0.gold * k) };
         p.ch.gold += r.gold;
         p.ch.wins++;
         const ap = sp.boss ? 2 : Math.random() < 0.25 ? 1 : 0;
@@ -1199,6 +1291,7 @@ function createCore(opts) {
       case 'talk': return onTalk(p, data);
       case 'dialog_choice': return onDialogChoice(p, data);
       case 'interact': return onInteract(p, data);
+      case 'travel': return onTravel(p, data);
       case 'pickup': return onPickup(p, data);
       case 'engage': return onEngage(p, data);
       case 'join_duel': return onJoinDuel(p, data);
@@ -1240,7 +1333,7 @@ function createCore(opts) {
   spawnMobs();
 
   return {
-    register, login, logout, me, verify, createCharacter,
+    register, login, forgot, resetPassword, logout, me, verify, createCharacter,
     connect, spectate, unspectate, disconnect, handle,
     flush, mobTick, duelTick, regenTick, saveAll, startLoops, stopLoops,
     stats, counters, live, config,
@@ -1251,6 +1344,35 @@ function createCore(opts) {
 }
 
 // ======================================================================= wiring (Express + Socket.IO)
+/**
+ * Sends email through an HTTP email service (Render's free plan blocks normal mail ports).
+ * Set BREVO_API_KEY (free, brevo.com) or RESEND_API_KEY, plus MAIL_FROM (the sender address you verified there).
+ * Emails show as from "Keystone Realms" (change with MAIL_FROM_NAME).
+ */
+function makeMailer() {
+  const from = process.env.MAIL_FROM, name = process.env.MAIL_FROM_NAME || 'Keystone Realms';
+  if (!from) return null;
+  if (process.env.BREVO_API_KEY) {
+    return async (m) => {
+      const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST', headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ sender: { name, email: from }, to: [{ email: m.to }], subject: m.subject, htmlContent: m.html, textContent: m.text }),
+      });
+      if (!r.ok) throw new Error('Brevo ' + r.status + ' ' + (await r.text()).slice(0, 200));
+    };
+  }
+  if (process.env.RESEND_API_KEY) {
+    return async (m) => {
+      const r = await fetch('https://api.resend.com/emails', {
+        method: 'POST', headers: { authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify({ from: `${name} <${from}>`, to: [m.to], subject: m.subject, html: m.html, text: m.text }),
+      });
+      if (!r.ok) throw new Error('Resend ' + r.status + ' ' + (await r.text()).slice(0, 200));
+    };
+  }
+  return null;
+}
+
 async function start() {
   const http = require('node:http');
   const { monitorEventLoopDelay } = require('node:perf_hooks');
@@ -1282,7 +1404,8 @@ async function start() {
     kick: (connId) => { const s = io.sockets.sockets.get(connId); if (s) { s.emit('kicked', { reason: 'You logged in somewhere else.' }); s.disconnect(true); } },
     count: () => io.engine.clientsCount,
   };
-  const core = createCore({ store, transport, config: { maxPlayers: Number(process.env.MAX_PLAYERS) || 60 } });
+  const mailer = makeMailer();
+  const core = createCore({ store, transport, mailer, config: { maxPlayers: Number(process.env.MAX_PLAYERS) || 60, publicUrl: process.env.PUBLIC_URL } });
 
   // Simple brute-force protection for login/register
   const attempts = new Map();
@@ -1298,6 +1421,8 @@ async function start() {
 
   app.post('/api/register', wrap(async (req, res) => { if (limited(req)) return res.status(429).json({ error: 'Too many tries. Wait a few minutes.' }); res.json(await core.register(req.body)); }));
   app.post('/api/login', wrap(async (req, res) => { if (limited(req)) return res.status(429).json({ error: 'Too many tries. Wait a few minutes.' }); res.json(await core.login(req.body)); }));
+  app.post('/api/forgot', wrap(async (req, res) => { if (limited(req)) return res.status(429).json({ error: 'Too many tries. Wait a few minutes.' }); res.json(await core.forgot(req.body)); }));
+  app.post('/api/reset', wrap(async (req, res) => { if (limited(req)) return res.status(429).json({ error: 'Too many tries. Wait a few minutes.' }); res.json(await core.resetPassword(req.body)); }));
   app.post('/api/logout', wrap(async (req, res) => res.json(await core.logout(bearer(req)))));
   app.get('/api/me', wrap(async (req, res) => res.json(await core.me(bearer(req)))));
   app.post('/api/character', wrap(async (req, res) => res.json(await core.createCharacter(bearer(req), req.body))));
@@ -1332,7 +1457,7 @@ async function start() {
     const s = core.stats;
     res.set('Cache-Control', 'no-store');
     res.json({
-      status: 'ok', storage: store.describe(), players: core.playerCount, spectators: core.spectatorCount, connections: io.engine.clientsCount,
+      status: 'ok', storage: store.describe(), email: !!mailer, players: core.playerCount, spectators: core.spectatorCount, connections: io.engine.clientsCount,
       peakPlayers: s.peakPlayers, maxPlayers: core.config.maxPlayers, tickMs: core.config.tickMs, batchesSent: s.batchesSent,
       lastBatchEntries: s.lastBatchEntries, lastBatchBytes: s.lastBatchBytes, lastFlushMs: Math.round(s.lastFlushMs * 100) / 100,
       rejectedMoves: s.rejectedMoves, rateLimitedUpdates: s.rateLimitedUpdates, uptimeSec: Math.round((Date.now() - s.startedAt) / 1000),
@@ -1359,7 +1484,7 @@ async function start() {
 
   core.startLoops();
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Keystone Realms listening on port ${PORT}. Storage: ${store.describe()}.`);
+    console.log(`Keystone Realms listening on port ${PORT}. Storage: ${store.describe()}. Reset emails: ${mailer ? 'on' : 'off (set BREVO_API_KEY and MAIL_FROM)'}.`);
   });
 
   let closing = false;

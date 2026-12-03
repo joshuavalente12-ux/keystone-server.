@@ -55,6 +55,7 @@
   .tabs button.on { background: var(--ink); color: var(--parchment); }
   .field { display: grid; gap: 4px; margin-bottom: 12px; font: 600 13px var(--ui); color: var(--ink-soft); }
   .field input { padding: 11px 12px; border-radius: 8px; border: 1.5px solid rgba(43,30,20,.35); background: rgba(255,255,255,.55); color: var(--ink); font-size: 16px; }
+  .err.good { color: #2f6b2a; }
   .err { color: var(--villain); font: 600 14px var(--ui); min-height: 1.3em; margin: 4px 0 8px; }
   .schools { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
   .school { text-align: left; border: 2px solid rgba(43,30,20,.25); border-radius: 10px; padding: 10px; background: rgba(255,255,255,.35); color: var(--ink); display: grid; gap: 3px; }
@@ -274,11 +275,29 @@
     </div>
     <form class="panel parch" id="authForm" autocomplete="on" hidden>
       <div class="tabs"><button type="button" id="tabLogin" class="on">Log in</button><button type="button" id="tabRegister">New account</button></div>
-      <label class="field">Username<input id="authUser" name="username" autocomplete="username" maxlength="16" required></label>
+      <label class="field" id="emailField" hidden>Email<input id="authEmail" name="email" type="email" autocomplete="email" maxlength="200" inputmode="email"></label>
+      <label class="field"><span id="userLabel">Username or email</span><input id="authUser" name="username" autocomplete="username" maxlength="200" autocapitalize="off" spellcheck="false" required></label>
       <label class="field">Password<input id="authPass" name="password" type="password" autocomplete="current-password" maxlength="100" required></label>
       <div class="err" id="authErr"></div>
       <button class="btn-ink" style="width:100%" id="authSubmit" type="submit">Log in</button>
+      <button type="button" class="back" id="forgotLink">Forgot password?</button>
       <button type="button" class="back" id="authBack">‹ Back</button>
+    </form>
+    <form class="panel parch" id="forgotForm" hidden>
+      <h2 style="font:24px var(--display);margin:0 0 6px">Forgot password</h2>
+      <p style="font:italic 15px var(--book);color:var(--ink-soft);margin:0 0 12px">Enter the email you signed up with. Keystone Realms will email you a link to set a new password.</p>
+      <label class="field">Email<input id="forgotEmail" type="email" autocomplete="email" maxlength="200" inputmode="email" required></label>
+      <div class="err" id="forgotMsg"></div>
+      <button class="btn-ink" style="width:100%" id="forgotSubmit" type="submit">Send reset link</button>
+      <button type="button" class="back" id="forgotBack">‹ Back to log in</button>
+    </form>
+    <form class="panel parch" id="resetForm" hidden>
+      <h2 style="font:24px var(--display);margin:0 0 6px">Set a new password</h2>
+      <input type="text" name="username" autocomplete="username" hidden>
+      <label class="field">New password<input id="resetPass" type="password" autocomplete="new-password" maxlength="100" required></label>
+      <label class="field">Type it again<input id="resetPass2" type="password" autocomplete="new-password" maxlength="100" required></label>
+      <div class="err" id="resetErr"></div>
+      <button class="btn-ink" style="width:100%" id="resetSubmit" type="submit">Save password and play</button>
     </form>
     <div class="err titleerr" id="titleErr"></div>
     <p class="note">An online world on Keystone Arcade. Phone: joystick to walk, drag to look. Computer: WASD, mouse drag, E and B.</p>
@@ -414,17 +433,71 @@ function freeSpot(x, z, o = {}) {
   const h = W.heightAt(x, z);
   if (Math.hypot(x, z) > W.RIM - 6) return false;
   if (h < W.WATER_Y + 0.4 || h > (o.maxH ?? 16)) return false;
-  if (W.pathDist(x, z) < (o.path ?? 3.2)) return false;
+  if (W.pathDist(x, z) < (o.path ?? 3.2) || W.roadDist(x, z, 12) < (o.path ?? 3.2) + 1) return false;
   for (const f of W.FLATS) if (Math.hypot(x - f.x, z - f.z) < f.r + (o.pad ?? 2)) return false;
   if (Math.hypot(x - W.PLACES.sleeper.x, z - W.PLACES.sleeper.z) < 16) return false;
   return true;
+}
+
+// ============================================================================ collision
+// Solid things in the world (trees, rocks, buildings, fences...). Circles, rotated boxes and line segments in a grid.
+const COLL = { cell: 8, grid: new Map() };
+function collKey(cx, cz) { return cx * 100003 + cz; }
+function addCollider(c, minX, minZ, maxX, maxZ) {
+  for (let cx = Math.floor(minX / COLL.cell); cx <= Math.floor(maxX / COLL.cell); cx++)
+    for (let cz = Math.floor(minZ / COLL.cell); cz <= Math.floor(maxZ / COLL.cell); cz++) {
+      const k = collKey(cx, cz); if (!COLL.grid.has(k)) COLL.grid.set(k, []); COLL.grid.get(k).push(c);
+    }
+}
+function solidCircle(x, z, r) { addCollider({ t: 0, x, z, r }, x - r, z - r, x + r, z + r); }
+/** Box centred at (x, z), half sizes hw (local x) and hd (local z), turned by rotY like a Three.js object. */
+function solidBox(x, z, hw, hd, rotY) {
+  const c = Math.cos(rotY), s = Math.sin(rotY), R = Math.hypot(hw, hd);
+  addCollider({ t: 1, x, z, hw, hd, c, s }, x - R, z - R, x + R, z + R);
+}
+function solidSeg(ax, az, bx, bz, r) { addCollider({ t: 2, ax, az, bx, bz, r }, Math.min(ax, bx) - r, Math.min(az, bz) - r, Math.max(ax, bx) + r, Math.max(az, bz) + r); }
+/** Box given in local space (lx, lz) of something placed at (ox, oz) and turned by rotY. */
+function solidLocalBox(ox, oz, rotY, lx, lz, hw, hd) {
+  const c = Math.cos(rotY), s = Math.sin(rotY);
+  solidBox(ox + lx * c + lz * s, oz - lx * s + lz * c, hw, hd, rotY);
+}
+function solidLocalCircle(ox, oz, rotY, lx, lz, r) {
+  const c = Math.cos(rotY), s = Math.sin(rotY);
+  solidCircle(ox + lx * c + lz * s, oz - lx * s + lz * c, r);
+}
+function blockedAt(x, z, pr = 0.4) {
+  const lists = [COLL.grid.get(collKey(Math.floor(x / COLL.cell), Math.floor(z / COLL.cell)))];
+  // trees and rocks of the streamed chunks around here
+  const seen = new Set();
+  for (const [ox, oz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) {
+    const k = chunkKey(Math.floor((x + ox + 64) / 128), Math.floor((z + oz + 64) / 128));
+    if (seen.has(k)) continue; seen.add(k);
+    const l = CHUNK_COLL.get(k); if (l) lists.push(l);
+  }
+  for (const list of lists) if (list && hitList(list, x, z, pr)) return true;
+  return false;
+}
+const CHUNK_COLL = new Map();
+function chunkKey(cx, cz) { return cx * 1000 + cz; }
+function hitList(list, x, z, pr) {
+  for (const c of list) {
+    if (c.t === 0) { if (Math.hypot(x - c.x, z - c.z) < c.r + pr) return true; }
+    else if (c.t === 1) {
+      const dx = x - c.x, dz = z - c.z, lx = dx * c.c - dz * c.s, lz = dx * c.s + dz * c.c;
+      if (Math.abs(lx) < c.hw + pr && Math.abs(lz) < c.hd + pr) return true;
+    } else {
+      const vx = c.bx - c.ax, vz = c.bz - c.az, L2 = vx * vx + vz * vz || 1, t = clamp(((x - c.ax) * vx + (z - c.az) * vz) / L2, 0, 1);
+      if (Math.hypot(x - (c.ax + vx * t), z - (c.az + vz * t)) < c.r + pr) return true;
+    }
+  }
+  return false;
 }
 
 // ============================================================================ terrain + water + nature
 // Extra little cobbled lanes inside town (visual only): square to the pond, the hall and the cottages.
 const TOWN_LANES = (() => {
   const T = W.PLACES.town;
-  return [[[-3, 5], [-7.6, 7]], [[0, 9], [-2, 11]], [[-6, -6], [-12, -11]], [[6, -6], [12, -12]], [[-8, 1], [-19, 0]], [[8, 2], [18, 2]]]
+  return [[[-3, 5], [-7.6, 7]], [[0, 9], [-2, 11]], [[-4, -7], [-9, -17]], [[4, -8], [9, -18]], [[-8, 1], [-19, 0]], [[8, 2], [18, 2]]]
     .map((seg) => seg.map(([x, z]) => [T.x + x, T.z + z]));
 })();
 function laneDist(x, z) {
@@ -438,7 +511,7 @@ function laneDist(x, z) {
 const PLAZA_R = 12.5;
 const TREE_COLORS = ['#5b3fa8', '#7350bf', '#4a3496', '#1f7f74', '#2b9486', '#1d6e66', '#2f7d45', '#3c9a55', '#4a4fae'].map((c) => new THREE.Color(c));
 (() => {
-  const SIZE = 330, SEG = IS_TOUCH ? 130 : 165;
+  const SIZE = 384, SEG = IS_TOUCH ? 150 : 192; // exactly the 3×3 chunks the wide world leaves for the Vale
   const T = W.PLACES.town;
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
@@ -452,8 +525,8 @@ const TREE_COLORS = ['#5b3fa8', '#7350bf', '#4a3496', '#1f7f74', '#2b9486', '#1d
     const n = W.fbm(x * 0.05, z * 0.05);
     const c = grassA.clone().lerp(grassB, n);
     if (n > 0.6) c.lerp(grassC, (n - 0.6) * 2);
-    if (h < W.WATER_Y + 0.7) c.lerp(sand, W.smooth(W.WATER_Y + 0.7, W.WATER_Y - 0.3, h));
-    const pd = Math.min(W.pathDist(x, z), laneDist(x, z) + 0.9);
+    if (h < W.WATER_Y + 0.7 && Math.hypot(x - W.LAKE.x, z - W.LAKE.z) < W.LAKE.r * 1.5) c.lerp(sand, W.smooth(W.WATER_Y + 0.7, W.WATER_Y - 0.3, h));
+    const pd = Math.min(W.pathDist(x, z), laneDist(x, z) + 0.9, W.roadDist(x, z, 12) - 0.6);
     if (pd < 3.2) c.lerp(dirt, 1 - W.smooth(1.6, 3.2, pd));
     const dt = Math.hypot(x - T.x, z - T.z);
     if (dt < PLAZA_R + 2) c.lerp(plaza, 1 - W.smooth(PLAZA_R - 1, PLAZA_R + 2, dt));
@@ -495,12 +568,12 @@ const TREE_COLORS = ['#5b3fa8', '#7350bf', '#4a3496', '#1f7f74', '#2b9486', '#1d
   const trees = [];
   scatter(new THREE.CylinderGeometry(0.2, 0.32, 2.4, 6), std('#6b4a30'), IS_TOUCH ? 380 : 480,
     (x, z) => freeSpot(x, z, { maxH: 20 }) && !inTown(x, z, 2) && (W.fbm(x * 0.02 + 40, z * 0.02) > 0.42 || srand() < 0.12),
-    (d, x, z) => { const s = 0.85 + srand() * 0.8, y = W.heightAt(x, z); d.position.set(x, y + 1.2 * s, z); d.rotation.set(0, srand() * 6, 0); d.scale.setScalar(s); trees.push({ x, y, z, s }); });
+    (d, x, z) => { const s = 0.85 + srand() * 0.8, y = W.heightAt(x, z); d.position.set(x, y + 1.2 * s, z); d.rotation.set(0, srand() * 6, 0); d.scale.setScalar(s); trees.push({ x, y, z, s }); solidCircle(x, z, 0.45 * s); });
   // A ring of trees hugging the town edge, like the vale picture
   for (let i = 0; i < 46; i++) {
     const a = (i / 46) * Math.PI * 2 + srand() * 0.1, r = W.FLATS[0].r + 4 + srand() * 9, x = T.x + Math.cos(a) * r, z = T.z + Math.sin(a) * r;
     if (W.pathDist(x, z) < 4 || !freeSpot(x, z, { maxH: 20, pad: -30, path: 4 })) continue;
-    trees.push({ x, y: W.heightAt(x, z), z, s: 0.9 + srand() * 0.6, extra: true });
+    const s = 0.9 + srand() * 0.6; trees.push({ x, y: W.heightAt(x, z), z, s, extra: true }); solidCircle(x, z, 0.45 * s);
   }
   const trunks2 = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.32, 2.4, 6), std('#6b4a30'), trees.length);
   let k2 = 0;
@@ -522,7 +595,7 @@ const TREE_COLORS = ['#5b3fa8', '#7350bf', '#4a3496', '#1f7f74', '#2b9486', '#1d
   puffs.castShadow = true; worldGroup.add(puffs);
 
   scatter(new THREE.DodecahedronGeometry(1, 0), std('#aaa6bd'), 150, (x, z) => freeSpot(x, z, { maxH: 30, path: 2.5 }) && !inTown(x, z, 0),
-    (d, x, z) => { const s = 0.35 + Math.pow(srand(), 2) * 2.0; d.position.set(x, W.heightAt(x, z) + s * 0.25, z); d.rotation.set(srand() * 3, srand() * 3, srand() * 3); d.scale.set(s, s * 0.7, s); });
+    (d, x, z) => { const s = 0.35 + Math.pow(srand(), 2) * 2.0; d.position.set(x, W.heightAt(x, z) + s * 0.25, z); d.rotation.set(srand() * 3, srand() * 3, srand() * 3); d.scale.set(s, s * 0.7, s); if (s > 0.6 && W.pathDist(x, z) > s * 0.85 + 2) solidCircle(x, z, s * 0.85); });
   const gc = ['#4f9e3a', '#62b046', '#78c255', '#43902f'].map((c) => new THREE.Color(c));
   const grass = scatter(new THREE.ConeGeometry(0.09, 0.75, 3).translate(0, 0.37, 0), new THREE.MeshLambertMaterial({ color: '#ffffff' }), IS_TOUCH ? 2600 : 4200,
     (x, z) => Math.hypot(x, z) < W.RIM - 10 && freeSpot(x, z, { maxH: 11, path: 2.2, pad: -4 }) && Math.hypot(x - T.x, z - T.z) > PLAZA_R + 1 && laneDist(x, z) > 1.6,
@@ -605,8 +678,8 @@ const styleOf = (look, slot) => (COS[look[slot]] ? COS[look[slot]].style : 'none
 
 function buildMount(style) {
   const g = new THREE.Group();
-  const col = style === 'horse' ? '#6a6470' : style === 'stag' ? '#8a6a44' : '#4c6b8f';
-  const m = std(col), dark = std(style === 'wolf' ? '#2a3a52' : '#3a2e26');
+  const col = style === 'horse' ? '#6a6470' : style === 'stag' ? '#8a6a44' : style === 'pony' ? '#a0784a' : '#4c6b8f';
+  const m = std(col), dark = std(style === 'wolf' ? '#2a3a52' : style === 'pony' ? '#f0e6d2' : '#3a2e26');
   add(g, new THREE.SphereGeometry(0.6, 12, 10), m, 0, 1.25, 0).scale.set(0.8, 0.75, 1.6);
   const neck = new THREE.Group(); neck.position.set(0, 1.5, 0.85); g.add(neck);
   add(neck, new THREE.CylinderGeometry(0.2, 0.28, 0.9, 8), m, 0, 0.3, 0.1, 0.6);
@@ -744,6 +817,7 @@ function quadruped(o) {
   const tail = new THREE.Group(); tail.position.set(0, 0.9, -0.62); body.add(tail);
   add(tail, new THREE.ConeGeometry(0.16, 0.8, 8), bm, 0, 0.3, -0.25, -0.9);
   const tip = add(tail, new THREE.SphereGeometry(0.17, 10, 8), glow(o.tip, 2), 0, 0.62, -0.52);
+  if (o.antlers) for (const sx of [-1, 1]) { add(head, new THREE.CylinderGeometry(0.025, 0.035, 0.5, 5), glow(o.tip, 0.8), 0.12 * sx, 0.45, -0.05, -0.2, 0, -0.45 * sx); add(head, new THREE.CylinderGeometry(0.02, 0.025, 0.25, 5), glow(o.tip, 0.8), 0.27 * sx, 0.62, -0.02, 0.3, 0, -1.1 * sx); }
   if (o.mane) for (let i = 0; i < 5; i++) add(body, new THREE.ConeGeometry(0.07, 0.4, 5), glow(o.tip, 1.2), 0, 1.1 + i * 0.02, 0.3 - i * 0.17, -0.5);
   g.scale.setScalar(o.size || 1);
   g.userData = {
@@ -760,6 +834,39 @@ function quadruped(o) {
 }
 const BUILD = {
   emberkit: () => quadruped({ body: '#d9692b', belly: '#f2d2a8', eye: '#1a1414', tip: '#ffcf5a', size: 0.9 }),
+  sparkpup: () => quadruped({ body: '#f2c94c', belly: '#fff3c4', eye: '#1a1414', tip: '#7fe3ff', size: 0.85, mane: true }),
+  frostfawn: () => quadruped({ body: '#bfe3f5', belly: '#ffffff', eye: '#1a2a3a', tip: '#9fe3ff', size: 0.95, antlers: true }),
+  shadekit: () => quadruped({ body: '#3b2f5c', belly: '#5a4a85', eye: '#ffd36a', tip: '#a983ff', size: 0.85 }),
+  sproutling() {
+    const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+    const bm = std('#7fcf5a', { roughness: 0.9 });
+    const blob = add(body, new THREE.SphereGeometry(0.45, 14, 12), bm, 0, 0.55, 0); blob.scale.set(0.9, 1.1, 0.9);
+    for (const sx of [-1, 1]) { add(body, new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: '#1d1a12' }), 0.14 * sx, 0.68, 0.38); add(body, new THREE.CylinderGeometry(0.06, 0.05, 0.3, 6), std('#4c8f34'), 0.18 * sx, 0.12, 0); }
+    const bloom = new THREE.Group(); bloom.position.y = 1.08; body.add(bloom);
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; add(bloom, new THREE.SphereGeometry(0.13, 8, 6), std('#ff8fb5'), Math.cos(a) * 0.15, 0, Math.sin(a) * 0.15).scale.set(1, 0.45, 1); }
+    add(bloom, new THREE.SphereGeometry(0.08, 8, 6), glow('#f5d76e', 1.2), 0, 0.04, 0);
+    g.userData = { flash: [bm], anim(t, mv) { const b = Math.abs(Math.sin(t * (mv ? 10 : 2.5))); body.position.y = b * (mv ? 0.22 : 0.04); bloom.rotation.y = t * 1.5; bloom.rotation.z = Math.sin(t * 3) * 0.15; } };
+    return g;
+  },
+  runeowl() {
+    const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+    const bm = std('#6a5aa8'), lm = std('#e9e0ff');
+    add(body, new THREE.SphereGeometry(0.42, 12, 10), bm, 0, 0.75, 0).scale.set(1, 1.2, 0.95);
+    add(body, new THREE.SphereGeometry(0.3, 10, 8), lm, 0, 0.7, 0.18).scale.set(1, 1.2, 0.6);
+    const head = new THREE.Group(); head.position.y = 1.32; body.add(head);
+    head.add(mesh(new THREE.SphereGeometry(0.3, 12, 10), bm));
+    for (const sx of [-1, 1]) {
+      add(head, new THREE.SphereGeometry(0.1, 10, 8), glow('#f5d76e', 1.6), 0.12 * sx, 0.02, 0.24);
+      add(head, new THREE.ConeGeometry(0.07, 0.22, 5), bm, 0.2 * sx, 0.28, 0, 0, 0, -0.3 * sx);
+    }
+    add(head, new THREE.ConeGeometry(0.05, 0.14, 4), std('#c98a3a'), 0, -0.08, 0.3, Math.PI / 2);
+    const wings = [-1, 1].map((sx) => { const w = new THREE.Group(); w.position.set(0.38 * sx, 0.95, 0); body.add(w); add(w, new THREE.SphereGeometry(0.28, 8, 6), bm, 0.06 * sx, -0.15, 0).scale.set(0.35, 1, 0.8); return w; });
+    const runes = new THREE.Group(); runes.position.y = 0.8; body.add(runes);
+    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; add(runes, new THREE.BoxGeometry(0.12, 0.12, 0.02), glow('#f5d76e', 2), Math.cos(a) * 0.7, 0, Math.sin(a) * 0.7); }
+    for (const sx of [-1, 1]) add(body, new THREE.ConeGeometry(0.05, 0.15, 4), std('#c98a3a'), 0.13 * sx, 0.12, 0.1, Math.PI);
+    g.userData = { flash: [bm, lm], anim(t, mv) { body.position.y = Math.abs(Math.sin(t * (mv ? 9 : 2))) * (mv ? 0.15 : 0.03); wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (mv ? Math.sin(t * 14) * 0.5 : 0.05); }); runes.rotation.y = t * 1.2; head.rotation.y = Math.sin(t * 0.7) * 0.4; } };
+    return g;
+  },
   stormhound: () => quadruped({ body: '#4c6b8f', belly: '#c9d8e8', eye: '#9ff0ff', tip: '#7fe3ff', size: 1.25, mane: true }),
   mossling() {
     const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
@@ -869,6 +976,7 @@ function cottage(parent, x, z, rotY, o = {}) {
     add(g, new THREE.BoxGeometry(0.06, 0.75, 0.1), beam, wx, h * 0.74, d / 2 + 0.09);
   }
   add(g, new THREE.BoxGeometry(0.55, 1.4, 0.55), std('#7a4a2a'), w / 2 - 0.7, h + 1.5, -d / 5); // chimney
+  solidBox(x, z, w / 2 + 0.15, d / 2 + 0.15, rotY);
   return g;
 }
 function signBoard(text) {
@@ -890,6 +998,7 @@ function signBoard(text) {
 function signpost(parent, x, z, arms) {
   const g = new THREE.Group(); onGround(g, x, z); parent.add(g);
   add(g, new THREE.CylinderGeometry(0.1, 0.12, 3.4, 6), std(TIMBER), 0, 1.7, 0);
+  solidCircle(x, z, 0.2);
   add(g, new THREE.ConeGeometry(0.16, 0.3, 6), std(TIMBER), 0, 3.5, 0);
   arms.forEach(([label, tx, tz], i) => {
     const b = signBoard(label), dx = tx - x, dz = tz - z, L = Math.hypot(dx, dz) || 1;
@@ -901,6 +1010,7 @@ function signpost(parent, x, z, arms) {
 function lampPost(parent, x, z, face = 0) {
   const g = new THREE.Group(); onGround(g, x, z); g.rotation.y = face; parent.add(g);
   add(g, new THREE.CylinderGeometry(0.1, 0.14, 3.6, 6), std('#5b3a24'), 0, 1.8, 0);
+  solidCircle(x, z, 0.25);
   add(g, new THREE.CylinderGeometry(0.25, 0.3, 0.2, 8), std('#4a3022'), 0, 0.1, 0);
   add(g, new THREE.TorusGeometry(0.45, 0.06, 6, 12, Math.PI), std('#5b3a24'), 0.45, 3.6, 0);
   add(g, new THREE.BoxGeometry(0.36, 0.5, 0.36), std('#2b1e14'), 0.9, 3.05, 0);
@@ -940,7 +1050,7 @@ const townFire = {};
 
   // ---- Cottages around the square (blue roofs), the Guild Hall (purple roof)
   const face = (x, z) => Math.atan2(T.x - x, T.z - z);
-  const houses = [[-13, -13], [13, -14], [-23, 0], [21, 2], [-22, -10]];
+  const houses = [[-10, -20], [10, -21], [-24, -6], [-23, 3], [22, -5], [21, 5]];
   houses.forEach(([ox, oz], i) => { const x = T.x + ox, z = T.z + oz; cottage(town, x, z, face(x, z), { roof: ['#8ec9ef', '#9bd0f2', '#7fbde8'][i % 3] }); });
   const hall = cottage(town, T.x - 2, T.z + 15, Math.PI, { w: 11, d: 5, h: 3.2, roof: '#7a5cc9', trim: '#4e3a8a', roofH: 2.4, windows: [-4, -2.2, 2.2, 4] });
   // gable dormer with a sun window on the hall
@@ -959,6 +1069,7 @@ const townFire = {};
     const awn = n === W.NPCS.pell ? ['#ff8fb5', '#fff3d6'] : ['#8ec9ef', '#fff3d6'];
     for (let i = 0; i < 4; i++) add(st, new THREE.BoxGeometry(0.58, 0.08, 1.6), std(awn[i % 2]), -0.87 + i * 0.58, 2.25, 0, 0.18);
     add(st, new THREE.BoxGeometry(2, 0.8, 1), std('#9a6234'), 0, 0.4, 0);
+    solidBox(n.x + 1.6, n.z - 1.2, 1.1, 0.7, -0.4);
   }
 
   // ---- Signposts
@@ -990,6 +1101,7 @@ const townFire = {};
     for (let r = 0; r < 2; r++) { dummy.position.set(mx, y + 0.45 + r * 0.38, mz); dummy.rotation.set(0, Math.atan2(-(bz - az), bx - ax), 0); dummy.scale.set(L, 1, 1); dummy.updateMatrix(); railIM.setMatrixAt(i * 2 + r, dummy.matrix); }
   });
   postIM.castShadow = railIM.castShadow = true; town.add(postIM, railIM);
+  for (const [ax, az, bx, bz] of rails) solidSeg(ax, az, bx, bz, 0.12);
 
   // ---- The pond: sandy rim, water, lily pads, cattails
   const pond = new THREE.Group(); town.add(pond);
@@ -1003,8 +1115,8 @@ const townFire = {};
   for (const [x, z] of [[-4.6, -1.2], [-4.2, -1.8], [4.4, 1.9], [4.9, 1.2], [3.9, 2.4]]) { add(pond, new THREE.CylinderGeometry(0.03, 0.03, 1.5, 4), std('#5d8a3c'), x, 0.75, z); add(pond, new THREE.CylinderGeometry(0.08, 0.08, 0.35, 6), std('#7a4a2a'), x, 1.45, z); }
 
   // ---- Barrels and flower boxes for life
-  for (const [x, z] of [[-9, -9], [10, -10], [-16.5, 9], [16, 6]]) { const b = buildFurniture('barrel'); onGround(b, T.x + x, T.z + z); town.add(b); }
-  for (const [x, z, r] of [[-17, 13.5, 0.3], [12, -11, -0.6]]) { const f = buildFurniture('flowers'); onGround(f, T.x + x, T.z + z); f.rotation.y = r; town.add(f); }
+  for (const [x, z] of [[-16, -8], [17, -9], [16, 6], [18, 8]]) { const b = buildFurniture('barrel'); onGround(b, T.x + x, T.z + z); town.add(b); solidCircle(T.x + x, T.z + z, 0.42); }
+  for (const [x, z, r] of [[-17, 13.5, 0.3], [8, -15, -0.6]]) { const f = buildFurniture('flowers'); onGround(f, T.x + x, T.z + z); f.rotation.y = r; town.add(f); solidBox(T.x + x, T.z + z, 0.78, 0.33, r); }
 })();
 
 const shrine = new THREE.Group(); worldGroup.add(shrine);
@@ -1018,6 +1130,9 @@ const shrineBook = new THREE.Group();
   for (const sx of [-1, 1]) add(shrine, new THREE.BoxGeometry(0.9, 5.6, 0.9), ruinMat, 2.2 * sx, 2.8, 7.6);
   add(shrine, new THREE.CylinderGeometry(0.55, 0.7, 1.1, 8), ruinMat, 0, 2.05, 0);
   shrineBook.position.y = 3.1; shrine.add(shrineBook);
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; solidCircle(c.x + Math.cos(a) * 7.6, c.z + Math.sin(a) * 7.6, 0.6); }
+  for (const sx of [-1, 1]) solidBox(c.x + 2.2 * sx, c.z + 7.6, 0.45, 0.45, 0);
+  solidCircle(c.x, c.z, 2.6); // the stepped dais around the pedestal
   add(shrineBook, new THREE.BoxGeometry(0.9, 0.14, 1.15), glow('#7a3a1e', 0.5));
   add(shrineBook, new THREE.BoxGeometry(0.8, 0.16, 1.05), glow('#ffe7b0', 1.6), 0, 0.04, 0);
   shrineBook.userData.ring = add(shrineBook, new THREE.TorusGeometry(1.2, 0.03, 6, 48), glow('#ffcf7a', 2), 0, 0, 0, Math.PI / 2);
@@ -1030,6 +1145,7 @@ const shrineBook = new THREE.Group();
   const roof = mesh(new THREE.CylinderGeometry(1.1, 1.1, 3.3, 10, 1, true, 0, Math.PI), std('#3a2a3f', { side: THREE.DoubleSide })); roof.rotation.z = Math.PI / 2; roof.position.set(0, 1.7, -2.2); g.add(roof);
   for (const sx of [-1, 1]) add(g, new THREE.TorusGeometry(0.5, 0.1, 6, 14), std('#2b1e14'), 1.1 * sx, 0.5, -1.25);
   for (let i = 0; i < 4; i++) add(g, new THREE.IcosahedronGeometry(0.18, 0), glow('#93b8ff', 2), -1 + i * 0.65, 1.85, -1.3);
+  solidBox(c.x, c.z - 2.2, 1.7, 1.0, 0);
 })();
 
 const sleeperRunes = [];
@@ -1042,12 +1158,15 @@ const sleeperRunes = [];
   for (let i = 0; i < 7; i++) add(g, new THREE.DodecahedronGeometry(1.4 + (i % 3) * 0.5, 0), moss, ((i % 3) - 1) * 3.2, 5.2, -5 + i * 2);
   for (let i = 0; i < 9; i++) sleeperRunes.push(add(g, new THREE.BoxGeometry(0.5, 0.14, 1.2), glow('#f5d76e', 1.4), ((i % 3) - 1) * 2.4, 5.07, -6 + Math.floor(i / 3) * 4));
   sleeperRunes.push(add(g, new THREE.BoxGeometry(2.6, 0.3, 0.2), glow('#f5d76e', 1), 0, 3.8, 13.6));
+  solidLocalBox(c.x, c.z, 0.5, 0, 0, 4.6, 7.6); solidLocalCircle(c.x, c.z, 0.5, 0, 10.5, 3.3);
+  for (const sx of [-1, 1]) { solidLocalBox(c.x, c.z, 0.5, 6.8 * sx, 2, 1.6, 6.1); solidLocalCircle(c.x, c.z, 0.5, 7.4 * sx, 9, 2); }
 })();
 
 const sigilMeshes = {};
 for (const id of ['sig1', 'sig2']) {
   const s = W.OBJECTS[id], g = new THREE.Group(); onGround(g, s.x, s.z); worldGroup.add(g);
   add(g, new THREE.BoxGeometry(1.2, 3.4, 0.7), ruinMat, 0, 1.6, 0, 0, 0.3);
+  solidBox(s.x, s.z, 0.65, 0.4, 0.3);
   const ring = add(g, new THREE.TorusGeometry(0.5, 0.06, 8, 24), glow('#f5d76e', 2), 0, 3.9, 0);
   const light = new THREE.PointLight('#f5d76e', 1.2, 10, 2); light.position.y = 3.9; g.add(light);
   sigilMeshes[id] = { g, ring, light };
@@ -1063,6 +1182,221 @@ const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 70, 12, 1, true
 worldGroup.add(beam);
 
 const npcMeshes = {};
+// ============================================================================ the wide world (streamed)
+// The land outside the Vale is built in 128 m chunks around you: detailed close by, simpler far away.
+const CHUNK = 128;
+const chunkGroup = new THREE.Group(); worldGroup.add(chunkGroup);
+const chunks = new Map(); // key -> { cx, cz, lod, mesh, trees, grass, want }
+const CHUNK_RINGS = IS_TOUCH ? 5 : 6, TREE_RINGS = IS_TOUCH ? 2 : 3;
+const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const REG_COL = W.REGIONS.map((r) => ({ r, g: r.grass.map((c) => new THREE.Color(c)), t: r.trees.map((c) => new THREE.Color(c)) }));
+const WCOL = { dirt: new THREE.Color('#b56a37'), sand: new THREE.Color('#d9c48a'), rock: new THREE.Color('#8f8aa3'), ash: new THREE.Color('#4a4442'), snow: new THREE.Color('#f2f4fa'), plaza: new THREE.Color('#bb6a35') };
+const _c = new THREE.Color(), _c2 = new THREE.Color();
+function regionWeights(x, z) {
+  const ws = []; let sum = 0;
+  for (const rc of REG_COL) { const d = Math.hypot(x - rc.r.x, z - rc.r.z) / (rc.r.id === 'vale' ? 900 : 1700); const w = Math.exp(-d * d * 2) + 1e-6; ws.push(w); sum += w; }
+  return ws.map((w) => w / sum);
+}
+function groundColor(x, z, h, slope, out) {
+  const ws = regionWeights(x, z), n = W.fbm(x * 0.02, z * 0.02);
+  out.setRGB(0, 0, 0);
+  REG_COL.forEach((rc, i) => { if (ws[i] < 0.01) return; _c2.copy(rc.g[0]).lerp(rc.g[1], n); if (n > 0.6) _c2.lerp(rc.g[2], (n - 0.6) * 2); out.r += _c2.r * ws[i]; out.g += _c2.g * ws[i]; out.b += _c2.b * ws[i]; });
+  if (h < W.WATER_Y + 1.3) out.lerp(WCOL.sand, W.smooth(W.WATER_Y + 1.3, W.WATER_Y + 0.2, h));
+  const rd = W.roadDist(x, z, 8);
+  if (rd < 4.5) out.lerp(WCOL.dirt, 1 - W.smooth(2.4, 4.5, rd));
+  for (const t of W.TOWNS) { const d = Math.hypot(x - t.x, z - t.z); if (d < 18) out.lerp(WCOL.plaza, 1 - W.smooth(13, 18, d)); }
+  const ashy = ws[W.REGIONS.indexOf(W.REGION.ashen)];
+  if (slope > 0.75 || h > 62) out.lerp(ashy > 0.5 ? WCOL.ash : WCOL.rock, clamp(Math.max((slope - 0.75) * 1.5, (h - 62) / 20), 0, 1));
+  if (h > 100) out.lerp(WCOL.snow, clamp((h - 100) / 12, 0, 1));
+  return out;
+}
+function lodFor(ring) { return ring <= 1 ? (IS_TOUCH ? 32 : 48) : ring <= 3 ? 16 : 6; }
+function buildChunkMesh(cx, cz, n) {
+  const x0 = cx * CHUNK - CHUNK / 2, z0 = cz * CHUNK - CHUNK / 2, st = CHUNK / n, N = n + 3;
+  const hs = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) hs[j * N + i] = W.heightAt(x0 + (i - 1) * st, z0 + (j - 1) * st);
+  const V = (n + 1) * (n + 1), E = 4 * (n + 1);
+  const pos = new Float32Array((V + E) * 3), nor = new Float32Array((V + E) * 3), col = new Float32Array((V + E) * 3);
+  let v = 0;
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+    const h = hs[(j + 1) * N + i + 1], x = x0 + i * st, z = z0 + j * st;
+    const dx = (hs[(j + 1) * N + i + 2] - hs[(j + 1) * N + i]) / (2 * st), dz = (hs[(j + 2) * N + i + 1] - hs[j * N + i + 1]) / (2 * st);
+    const L = Math.hypot(dx, 1, dz);
+    pos[v * 3] = x; pos[v * 3 + 1] = h; pos[v * 3 + 2] = z;
+    nor[v * 3] = -dx / L; nor[v * 3 + 1] = 1 / L; nor[v * 3 + 2] = -dz / L;
+    groundColor(x, z, h, Math.hypot(dx, dz), _c); col[v * 3] = _c.r; col[v * 3 + 1] = _c.g; col[v * 3 + 2] = _c.b;
+    v++;
+  }
+  const idx = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+  // a skirt hanging down from every edge hides cracks between chunks of different detail
+  const edges = [[], [], [], []];
+  for (let i = 0; i <= n; i++) { edges[0].push(i); edges[1].push(n * (n + 1) + i); edges[2].push(i * (n + 1)); edges[3].push(i * (n + 1) + n); }
+  for (const e of edges) {
+    const base = v;
+    for (const k of e) { pos[v * 3] = pos[k * 3]; pos[v * 3 + 1] = pos[k * 3 + 1] - st * 0.6 - 2; pos[v * 3 + 2] = pos[k * 3 + 2]; nor.copyWithin(v * 3, k * 3, k * 3 + 3); col.copyWithin(v * 3, k * 3, k * 3 + 3); v++; }
+    for (let i = 0; i < e.length - 1; i++) { const a = e[i], b = e[i + 1], c = base + i, d = base + i + 1; idx.push(a, b, c, b, d, c, a, c, b, b, c, d); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, terrainMat);
+  m.receiveShadow = n >= 16;
+  return m;
+}
+const chunkTrunkGeo = new THREE.CylinderGeometry(0.2, 0.32, 2.4, 6), chunkPuffGeo = new THREE.IcosahedronGeometry(1, 1), chunkPineGeo = new THREE.ConeGeometry(1.3, 3.2, 7), chunkRockGeo = new THREE.DodecahedronGeometry(1, 0);
+const chunkWood = std('#6b4a30'), chunkLeaf = std('#ffffff'), chunkStone = std('#ffffff');
+const chunkGrassGeo = new THREE.ConeGeometry(0.09, 0.75, 3).translate(0, 0.37, 0), chunkGrassMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+/** Trees, rocks (and their colliders) for one chunk, always the same for the same chunk. */
+function buildChunkProps(cx, cz) {
+  const R = W.rng(Math.abs(cx * 73856093 ^ cz * 19349663) + 7);
+  const x0 = cx * CHUNK - CHUNK / 2, z0 = cz * CHUNK - CHUNK / 2;
+  const reg = W.regionAt(cx * CHUNK, cz * CHUNK), rc = REG_COL[W.REGIONS.indexOf(reg)];
+  const pine = reg.id === 'frostfell', dead = reg.id === 'ashen';
+  const trees = [], rocks = [], coll = [];
+  const tries = Math.round(90 * reg.forest + 6);
+  for (let k = 0; k < tries; k++) {
+    const x = x0 + R() * CHUNK, z = z0 + R() * CHUNK;
+    const dens = W.fbm(x * 0.004 + 40, z * 0.004 + 9);
+    if (dens < 0.62 - reg.forest * 0.5 && R() > 0.08) continue;
+    if (Math.hypot(x, z) < W.VALE_OUT + 10 || W.roadDist(x, z, 10) < 6) continue;
+    if (W.TOWNS.some((t) => Math.hypot(x - t.x, z - t.z) < 45)) continue;
+    const h = W.heightAt(x, z);
+    if (h < W.WATER_Y + 0.6 || h > 98) continue;
+    if (Math.abs(W.heightAt(x + 1.5, z) - h) > 1.3) continue;
+    const s = 0.8 + R() * 0.9;
+    trees.push({ x, z, h, s, c: rc.t[Math.floor(R() * rc.t.length)].clone().offsetHSL(0, 0, R() * 0.08 - 0.04), rot: R() * 6 });
+    coll.push({ t: 0, x, z, r: 0.45 * s });
+  }
+  const rockN = dead ? 10 : 4;
+  for (let k = 0; k < rockN; k++) {
+    const x = x0 + R() * CHUNK, z = z0 + R() * CHUNK;
+    if (Math.hypot(x, z) < W.VALE_OUT + 10 || W.roadDist(x, z, 10) < 5) continue;
+    const h = W.heightAt(x, z); if (h < W.WATER_Y + 0.3) continue;
+    const s = 0.4 + Math.pow(R(), 2) * 2.4;
+    rocks.push({ x, z, h, s, rot: [R() * 3, R() * 3, R() * 3] });
+    if (s > 0.7 && W.roadDist(x, z, 10) > s + 2) coll.push({ t: 0, x, z, r: s * 0.85 });
+  }
+  const g = new THREE.Group(), d = new THREE.Object3D();
+  if (trees.length) {
+    const trunks = new THREE.InstancedMesh(chunkTrunkGeo, chunkWood, trees.length);
+    const crowns = new THREE.InstancedMesh(pine ? chunkPineGeo : chunkPuffGeo, chunkLeaf, trees.length * (pine || dead ? 1 : 3));
+    let ci = 0;
+    trees.forEach((t, i) => {
+      d.position.set(t.x, t.h + 1.2 * t.s, t.z); d.rotation.set(0, t.rot, 0); d.scale.setScalar(t.s * (dead ? 1.3 : 1)); d.updateMatrix(); trunks.setMatrixAt(i, d.matrix);
+      if (pine) { d.position.set(t.x, t.h + 3.6 * t.s, t.z); d.scale.set(t.s, t.s * 1.3, t.s); d.updateMatrix(); crowns.setMatrixAt(ci, d.matrix); crowns.setColorAt(ci++, t.c); return; }
+      if (dead) { d.position.set(t.x, t.h + 3.4 * t.s, t.z); d.scale.setScalar(t.s * 0.7); d.updateMatrix(); crowns.setMatrixAt(ci, d.matrix); crowns.setColorAt(ci++, t.c); return; }
+      for (const [ox, oy, oz, r] of [[0, 3.5, 0, 1.75], [0.85, 3.0, 0.3, 1.25], [-0.7, 3.15, -0.45, 1.3]]) {
+        d.position.set(t.x + (ox * Math.cos(t.rot)) * t.s, t.h + oy * t.s, t.z + (oz + ox * Math.sin(t.rot)) * t.s); d.rotation.set(t.rot, t.rot * 2, 0); d.scale.setScalar(r * t.s); d.updateMatrix();
+        crowns.setMatrixAt(ci, d.matrix); crowns.setColorAt(ci++, ci % 3 ? t.c.clone().offsetHSL(0, 0, 0.05) : t.c);
+      }
+    });
+    trunks.castShadow = crowns.castShadow = true;
+    g.add(trunks, crowns);
+  }
+  if (rocks.length) {
+    const rm = new THREE.InstancedMesh(chunkRockGeo, chunkStone, rocks.length);
+    const rcol = new THREE.Color(dead ? '#5a524c' : reg.id === 'frostfell' ? '#c9d3e2' : '#aaa6bd');
+    rocks.forEach((r, i) => { d.position.set(r.x, r.h + r.s * 0.25, r.z); d.rotation.set(...r.rot); d.scale.set(r.s, r.s * 0.7, r.s); d.updateMatrix(); rm.setMatrixAt(i, d.matrix); rm.setColorAt(i, rcol); });
+    rm.castShadow = true; g.add(rm);
+  }
+  return { group: g, coll };
+}
+function buildChunkGrass(cx, cz) {
+  const R = W.rng(Math.abs(cx * 92821 ^ cz * 68917) + 3);
+  const x0 = cx * CHUNK - CHUNK / 2, z0 = cz * CHUNK - CHUNK / 2;
+  const reg = W.regionAt(cx * CHUNK, cz * CHUNK), rc = REG_COL[W.REGIONS.indexOf(reg)];
+  if (reg.id === 'frostfell') return null;
+  const N = IS_TOUCH ? 260 : 420, im = new THREE.InstancedMesh(chunkGrassGeo, chunkGrassMat, N), d = new THREE.Object3D();
+  let n = 0;
+  for (let k = 0; k < N * 2 && n < N; k++) {
+    const x = x0 + R() * CHUNK, z = z0 + R() * CHUNK;
+    if (Math.hypot(x, z) < W.VALE_OUT + 10 || W.roadDist(x, z, 8) < 3) continue;
+    const h = W.heightAt(x, z); if (h < W.WATER_Y + 0.6 || h > 60) continue;
+    d.position.set(x, h - 0.05, z); d.rotation.set((R() - 0.5) * 0.4, R() * 6, 0); d.scale.set(1, 0.6 + R() * 0.9, 1); d.updateMatrix();
+    im.setMatrixAt(n, d.matrix); im.setColorAt(n, rc.g[n % 3].clone().offsetHSL(0, 0.05, 0.04)); n++;
+  }
+  im.count = n;
+  return im;
+}
+function disposeChunkPart(o) { if (!o) return; chunkGroup.remove(o); o.traverse((c) => { if (c.isInstancedMesh) c.dispose && c.dispose(); }); }
+let chunkCenter = { cx: 1e9, cz: 1e9 };
+/** Work out which chunks should exist around (x, z), then build a few of them within a time budget. */
+function updateChunks(x, z, budgetMs = 5, force = false) {
+  const pcx = Math.floor((x + CHUNK / 2) / CHUNK), pcz = Math.floor((z + CHUNK / 2) / CHUNK);
+  if (pcx !== chunkCenter.cx || pcz !== chunkCenter.cz || force) {
+    chunkCenter = { cx: pcx, cz: pcz };
+    for (const c of chunks.values()) c.want = null;
+    for (let dz = -CHUNK_RINGS; dz <= CHUNK_RINGS; dz++) for (let dx = -CHUNK_RINGS; dx <= CHUNK_RINGS; dx++) {
+      const cx = pcx + dx, cz = pcz + dz;
+      if (Math.abs(cx) <= 1 && Math.abs(cz) <= 1) continue; // the Vale has its own detailed ground
+      if (Math.abs(cx * CHUNK) > W.BOUNDS.x + CHUNK || Math.abs(cz * CHUNK) > W.BOUNDS.z + CHUNK) continue;
+      const ring = Math.max(Math.abs(dx), Math.abs(dz)), k = chunkKey(cx, cz);
+      let c = chunks.get(k);
+      if (!c) { c = { cx, cz, lod: 0, mesh: null, props: null, grass: null }; chunks.set(k, c); }
+      c.want = { lod: lodFor(ring), props: ring <= TREE_RINGS, grass: ring <= 1, ring };
+    }
+    for (const [k, c] of chunks) if (!c.want) { disposeChunkPart(c.mesh); if (c.mesh) c.mesh.geometry.dispose(); disposeChunkPart(c.props); disposeChunkPart(c.grass); CHUNK_COLL.delete(k); chunks.delete(k); }
+  }
+  const t0 = performance.now();
+  const todo = [...chunks.values()].filter((c) => c.want && (c.lod !== c.want.lod || !!c.props !== c.want.props || !!c.grass !== c.want.grass)).sort((a, b) => a.want.ring - b.want.ring);
+  for (const c of todo) {
+    if (!force && performance.now() - t0 > budgetMs) break;
+    if (force && c.want.ring > 1) break;
+    const k = chunkKey(c.cx, c.cz);
+    if (c.lod !== c.want.lod) { const old = c.mesh; c.mesh = buildChunkMesh(c.cx, c.cz, c.want.lod); chunkGroup.add(c.mesh); if (old) { chunkGroup.remove(old); old.geometry.dispose(); } c.lod = c.want.lod; }
+    if (c.want.props && !c.props) { const pr = buildChunkProps(c.cx, c.cz); c.props = pr.group; chunkGroup.add(c.props); CHUNK_COLL.set(k, pr.coll); }
+    else if (!c.want.props && c.props) { disposeChunkPart(c.props); c.props = null; CHUNK_COLL.delete(k); }
+    if (c.want.grass && !c.grass) { c.grass = buildChunkGrass(c.cx, c.cz) || new THREE.Group(); chunkGroup.add(c.grass); }
+    else if (!c.want.grass && c.grass) { disposeChunkPart(c.grass); c.grass = null; }
+  }
+  return todo.length;
+}
+// The sea and the lakes of the wide world (the Vale keeps its own lake)
+const seaMesh = new THREE.Mesh(new THREE.RingGeometry(W.VALE_OUT + 8, 16000, 96, 1), new THREE.MeshStandardMaterial({ color: '#3d8fd6', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.9 }));
+seaMesh.rotation.x = -Math.PI / 2; seaMesh.position.y = W.WATER_Y;
+worldGroup.add(seaMesh);
+
+// ---- Wayshrines: a ring of standing stones around a floating crystal
+const wayshrineMeshes = {};
+function buildWayshrine(o) {
+  const g = new THREE.Group(); onGround(g, o.x, o.z);
+  add(g, new THREE.CylinderGeometry(2.2, 2.5, 0.4, 10), std('#9a97ae'), 0, 0.2, 0).receiveShadow = true;
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; add(g, new THREE.BoxGeometry(0.45, 2.6, 0.45), std('#7d7a92'), Math.cos(a) * 1.6, 1.5, Math.sin(a) * 1.6, 0, -a, 0.08); }
+  const crystal = add(g, new THREE.OctahedronGeometry(0.55, 0), glow('#7fe3ff', 2.2), 0, 2.6, 0); crystal.scale.y = 1.6;
+  const ring = add(g, new THREE.TorusGeometry(1.1, 0.05, 6, 36), glow('#f5d76e', 1.8), 0, 2.6, 0, Math.PI / 2);
+  const label = makeLabel(o.name, '#9fe3ff'); label.position.y = 4.8; g.add(label);
+  g.userData = { crystal, ring };
+  solidCircle(o.x, o.z, 1.7);
+  return g;
+}
+const wideGroup = new THREE.Group(); worldGroup.add(wideGroup);
+const townGroups = [];
+(() => {
+  for (const id of W.WAYSHRINES) { if (id === 'hearth') continue; const g = buildWayshrine(W.OBJECTS[id]); wideGroup.add(g); wayshrineMeshes[id] = g; }
+  const ROOF = { brightmoor: '#c9733a', saltmere: '#5f8fbf', duskwood: '#6a4fb8', ashen: '#5a4a44', frostfell: '#e8f0f8', starhollow: '#4a4fae' };
+  const TRIM = { brightmoor: '#8a4a22', saltmere: '#3d6a8f', duskwood: '#4a3496', ashen: '#3a302c', frostfell: '#9fb3c9', starhollow: '#2e3c7c' };
+  const dummy = new THREE.Object3D();
+  for (const t of W.TOWNS) {
+    const g = new THREE.Group(); wideGroup.add(g); townGroups.push({ t, g });
+    for (const b of t.buildings) {
+      const inn = b.kind === 'inn';
+      const c = cottage(g, b.x, b.z, b.rot, inn ? { w: 10, d: 6, h: 3.4, roof: ROOF[t.region], trim: TRIM[t.region], roofH: 2.6, windows: [-3.4, -1.7, 1.7, 3.4] } : { roof: ROOF[t.region], trim: TRIM[t.region] });
+      if (inn) { const lb = makeLabel(`${t.name} Inn`, '#f5d76e'); lb.position.y = 7.6; c.add(lb); }
+    }
+    for (const l of t.lamps) lampPost(g, l.x, l.z, Math.atan2(t.x - l.x, t.z - l.z) + Math.PI / 2);
+    const sign = makeLabel(t.name, '#fbf1d9', W.REGION[t.region].name); sign.position.set(t.x, t.h + 9, t.z); sign.scale.multiplyScalar(1.6); g.add(sign);
+    const cob = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 0.14, 7), std('#ffffff'), 150);
+    const R = W.rng(Math.round(Math.abs(t.x + t.z)) + 5), cc = ['#dcdbe9', '#cfcde0', '#e6e4f0', '#c4c2d6'].map((x) => new THREE.Color(x));
+    let n = 0;
+    for (let i = 0; i < 400 && n < 150; i++) { const a = R() * Math.PI * 2, r = 3.2 + Math.sqrt(R()) * 11, x = t.x + Math.sin(a) * r, z = t.z + Math.cos(a) * r, s = 0.3 + R() * 0.3; dummy.position.set(x, W.heightAt(x, z) + 0.04, z); dummy.rotation.set(0, R() * 6, 0); dummy.scale.set(s * 1.2, 1, s); dummy.updateMatrix(); cob.setMatrixAt(n, dummy.matrix); cob.setColorAt(n, cc[n % 4]); n++; }
+    cob.count = n; cob.receiveShadow = true; g.add(cob);
+  }
+})();
+
 for (const [id, n] of Object.entries(W.NPCS)) {
   const look = { hat: n.look.hat ? 'hat_pointed' : n.look.hood ? 'hat_hood' : 'hat_none', robe: 'robe_plain', staff: n.look.staff ? 'staff_oak' : 'staff_none', back: 'back_none', pet: 'pet_none', mount: 'mount_none',
     robeColor: n.look.robe, trimColor: n.look.trim, hatColor: n.look.hat || n.look.robe };
@@ -1070,13 +1404,16 @@ for (const [id, n] of Object.entries(W.NPCS)) {
   if (n.look.lantern) { add(av.userData.body, new THREE.BoxGeometry(0.2, 0.26, 0.2), glow('#ffb35a', 2), -0.55, 0.85, 0.2); const pl = new THREE.PointLight('#ffb35a', 1.4, 9, 2); pl.position.set(-0.55, 0.85, 0.2); av.userData.body.add(pl); }
   if (n.look.beard) add(av.userData.body, new THREE.ConeGeometry(0.2, 0.55, 8), std(n.look.beard), 0, 1.5, 0.18, Math.PI);
   onGround(av, n.x, n.z);
-  av.rotation.y = Math.atan2(W.PLACES.town.x - n.x, W.PLACES.town.z - n.z);
+  const home = n.town ? W.TOWNS.find((t) => t.id === n.town) : W.PLACES.town;
+  av.rotation.y = Math.atan2(home.x - n.x, home.z - n.z);
   const label = makeLabel(n.name, '#f5d76e', n.title); label.position.y = 3.3; av.add(label);
   const mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), glow('#f5d76e', 2)); mark.position.y = 4.1; mark.visible = false; av.add(mark);
   av.userData.questMark = mark;
   worldGroup.add(av);
   npcMeshes[id] = av;
 }
+// Everything that belongs to the Vale itself, hidden when you are far away so it costs nothing.
+const VALE_STATIC = worldGroup.children.filter((c) => c !== sky && c !== sunDisc && c !== fireflies.pts && c !== beam && c !== chunkGroup && c !== seaMesh && c !== wideGroup && !Object.values(npcMeshes).includes(c));
 
 // ============================================================================ furniture (houses)
 function buildFurniture(id) {
@@ -1240,17 +1577,45 @@ function setAuthMode(m) {
   $('tabLogin').classList.toggle('on', m === 'login'); $('tabRegister').classList.toggle('on', m === 'register');
   $('authSubmit').textContent = m === 'login' ? 'Log in' : 'Create account';
   $('authPass').autocomplete = m === 'login' ? 'current-password' : 'new-password';
+  $('emailField').hidden = m === 'login'; $('authEmail').required = m === 'register';
+  $('userLabel').textContent = m === 'login' ? 'Username or email' : 'Username';
+  $('authUser').maxLength = m === 'login' ? 200 : 16;
+  $('forgotLink').hidden = m !== 'login';
   $('authErr').textContent = '';
 }
+function showPanel(id) { for (const f of ['authForm', 'forgotForm', 'resetForm']) $(f).hidden = f !== id; $('titleBtns').hidden = !!id; $('titleErr').textContent = ''; }
+$('forgotLink').onclick = () => { showPanel('forgotForm'); $('forgotMsg').textContent = ''; $('forgotMsg').classList.remove('good'); if ($('authUser').value.includes('@')) $('forgotEmail').value = $('authUser').value; };
+$('forgotBack').onclick = () => { showPanel('authForm'); setAuthMode('login'); };
+$('forgotForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('forgotSubmit').disabled = true;
+  const r = await api('/api/forgot', { email: $('forgotEmail').value }).catch(() => ({ error: 'Could not reach the game server. Try again shortly.' }));
+  $('forgotSubmit').disabled = false;
+  $('forgotMsg').classList.toggle('good', !r.error);
+  $('forgotMsg').textContent = r.error || r.message;
+});
+// Arriving from the reset email: ?reset=<token>
+const resetToken = new URLSearchParams(location.search).get('reset');
+$('resetForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if ($('resetPass').value !== $('resetPass2').value) { $('resetErr').textContent = 'The two passwords don\'t match.'; return; }
+  $('resetSubmit').disabled = true;
+  const r = await api('/api/reset', { token: resetToken, password: $('resetPass').value }).catch(() => ({ error: 'Could not reach the game server. Try again shortly.' }));
+  $('resetSubmit').disabled = false;
+  if (r.error) { $('resetErr').textContent = r.error; return; }
+  try { history.replaceState(null, '', location.pathname); } catch (err) { /* ignore */ }
+  token = r.token; store.set('kr.token', token);
+  if (r.character) enterGame(); else showCreate();
+});
 let titleState = { me: null }; // what /api/me said about a saved login
 function showTitle(msg) {
-  $('titleBtns').hidden = false; $('authForm').hidden = true;
+  showPanel(null);
   const me = titleState.me;
   $('contWho').textContent = me && me.character ? `as ${me.character.name} · level ${me.character.level}` : '';
   $('titleErr').textContent = msg || '';
 }
 function showAuthForm(m, msg) {
-  $('titleBtns').hidden = true; $('authForm').hidden = false; $('titleErr').textContent = '';
+  showPanel('authForm');
   setAuthMode(m);
   if (msg) $('authErr').textContent = msg;
   setTimeout(() => { try { $('authUser').focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 50);
@@ -1269,7 +1634,7 @@ $('authForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('authErr').textContent = '';
   $('authSubmit').disabled = true;
-  const r = await api('/api/' + authMode, { username: $('authUser').value, password: $('authPass').value }).catch(() => ({ error: 'Could not reach the game server. It may be waking up (about a minute). Try again shortly.' }));
+  const r = await api('/api/' + authMode, { username: $('authUser').value, email: $('authEmail').value, password: $('authPass').value }).catch(() => ({ error: 'Could not reach the game server. It may be waking up (about a minute). Try again shortly.' }));
   $('authSubmit').disabled = false;
   if (r.error) { $('authErr').textContent = r.error; return; }
   token = r.token; store.set('kr.token', token);
@@ -1319,7 +1684,12 @@ function enterGame() {
   socket.on('toast', (d) => { toast(d.text, 3600); addChat(d.text, 'sys'); });
   socket.on('dialog', (d) => runDialog(d));
   socket.on('open_shop', (d) => openShop(d.shop));
-  socket.on('teleport', (d) => { player.x = d.x; player.z = d.z; if (d.zone && d.zone !== zone) setZone(d.zone); });
+  socket.on('teleport', (d) => {
+    const far = Math.hypot(d.x - player.x, d.z - player.z) > 200;
+    player.x = d.x; player.z = d.z; if (d.zone && d.zone !== zone) setZone(d.zone);
+    if (far && zone === 'world') { fadeFlash(); updateChunks(player.x, player.z, 0, true); }
+  });
+  socket.on('open_travel', (d) => { travelData = d; openShop('travel'); });
   socket.on('correction', (p) => { player.x = p[0]; player.z = p[1]; });
   socket.on('house_state', onHouseState);
   socket.on('duel_state', onDuelState);
@@ -1346,7 +1716,7 @@ function onInit(d) {
   for (const r of rings.values()) worldGroup.remove(r.mesh);
   rings.clear();
   for (const t of d.players) if (t[0] !== selfId) addRemote(t);
-  for (const m of d.mobs) addMob(m[0], m[1], m[2], m[3], m[4]);
+  for (const m of d.mobs) addMob(m[0], m[1], m[2], m[3], m[4], m[5]);
   for (const r of d.duels) addRing(r[0], r[1], r[2], r[5]);
   player.x = ch.x; player.z = ch.z;
   rebuildSelf();
@@ -1403,12 +1773,12 @@ function rebuildSelf() {
   player.lookKey = lookKey(ch.look);
 }
 
-function addMob(id, sp, x, z, dir) {
+function addMob(id, sp, x, z, dir, lvl) {
   if (mobs.has(id)) return;
   const mesh = buildMonster(sp);
   mesh.position.set(x, W.heightAt(x, z), z);
   worldGroup.add(mesh);
-  mobs.set(id, { id, sp, mesh, x, z, dir: dir || 0, moving: false, buffer: [{ t: serverNow(), x, z, dir: dir || 0, mv: 0 }], gone: false });
+  mobs.set(id, { id, sp, lvl: lvl || 1, mesh, x, z, dir: dir || 0, moving: false, buffer: [{ t: serverNow(), x, z, dir: dir || 0, mv: 0 }], gone: false });
 }
 function removeMob(id) {
   const m = mobs.get(id);
@@ -1440,7 +1810,7 @@ function onBatch(b) {
       case 2: { const r = remotes.get(e[1]); if (r) { addChat(`${r.name} left.`, 'sys'); removeRemote(e[1]); } break; }
       case 3: onChat(e[1], e[2]); break;
       case 4: { const m = mobs.get(e[1]); if (m) pushSnap(m.buffer, { t, x: e[2], z: e[3], dir: e[4], mv: e[5] }); break; }
-      case 5: addMob(e[1], e[2], e[3], e[4], e[5]); break;
+      case 5: addMob(e[1], e[2], e[3], e[4], e[5], e[6]); break;
       case 6: removeMob(e[1]); break;
       case 7: addRing(e[1], e[2], e[3], e[6]); break;
       case 8: removeRing(e[1]); break;
@@ -1661,7 +2031,7 @@ function interactables() {
     return list;
   }
   for (const [id, n] of Object.entries(W.NPCS)) {
-    if (!npcMeshes[id].visible) continue;
+    if (!npcMeshes[id].visible || Math.abs(n.x - player.x) > 30 || Math.abs(n.z - player.z) > 30) continue;
     list.push({ label: `Talk to ${n.name}`, x: n.x, z: n.z, r: 4, act: () => socket.emit('talk', { npc: id }) });
   }
   const step = ch.quests.main1 ? W.QUESTS.main1.steps[ch.quests.main1.step] : null;
@@ -1669,7 +2039,9 @@ function interactables() {
     if (o.sigil && ch.taken[id]) continue;
     let label = o.name;
     if (id === 'shrine_book') label = step && step.obj === 'shrine_book' ? 'Take the Book of Summoning' : 'Examine the pedestal';
-    if (id === 'hearth') label = 'Rest at the summoning circle';
+    if (id === 'hearth') label = 'Rest and travel at the summoning circle';
+    else if (o.wayshrine) label = (ch.shrines || []).includes(id) ? `Use ${o.name}` : `Discover ${o.name}`;
+    if (Math.abs(o.x - player.x) > 60 || Math.abs(o.z - player.z) > 60) continue;
     if (id === 'housedoor') label = 'Enter your house';
     if (id === 'sleeper') label = 'Study the Sleeper';
     if (o.sigil) label = 'Touch the sigil stone';
@@ -1680,7 +2052,8 @@ function interactables() {
     for (const m of mobs.values()) {
       if (m.gone || [...rings.values()].some((r) => r.mobId === m.id)) continue;
       if (m.sp === 'inkshade' && ch.faction === 'inkbound') continue;
-      list.push({ label: `Duel ${W.SPECIES[m.sp].name}`, x: m.mesh.position.x, z: m.mesh.position.z, r: 3.2, act: () => socket.emit('engage', { mobId: m.id }) });
+      if (!m.mesh.visible) continue;
+      list.push({ label: `Duel ${W.SPECIES[m.sp].name} · Lv ${m.lvl}`, x: m.mesh.position.x, z: m.mesh.position.z, r: 3.2, act: () => socket.emit('engage', { mobId: m.id }) });
     }
   }
   return list;
@@ -1775,7 +2148,7 @@ $('placeOk').onclick = () => {
 };
 
 // ============================================================================ the Book
-const TABS = ['Character', 'Spells', 'Summons', 'Wardrobe', 'House', 'Quests', 'Bestiary'];
+const TABS = ['Character', 'Map', 'Spells', 'Summons', 'Wardrobe', 'House', 'Quests', 'Bestiary'];
 let bookTab = 'Character';
 function openBook() {
   if (!ch) return;
@@ -1796,6 +2169,56 @@ function miniCard(key, extra = '') {
     el('span', { class: 'cn' }, c.name + extra),
     el('span', { class: 'cs' }, c.school === 'any' ? 'Book' : c.school === 'summon' ? `Summon · ${c.pips} pips` : `${W.SCHOOLS[c.school].name} · ${c.pips} pips`),
     el('span', { class: 'cd' }, c.text));
+}
+// ---- World map: drawn once from the terrain, then towns, roads, wayshrines and you on top
+let mapImage = null;
+function worldMapImage() {
+  if (mapImage) return mapImage;
+  const nx = 160, nz = 200, c = document.createElement('canvas'); c.width = nx; c.height = nz;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(nx, nz), col = new THREE.Color();
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = -W.BOUNDS.x + (i + 0.5) * (2 * W.BOUNDS.x / nx), z = -W.BOUNDS.z + (j + 0.5) * (2 * W.BOUNDS.z / nz), h = W.heightAt(x, z);
+    if (h < W.WATER_Y && Math.hypot(x, z) > W.VALE_OUT) col.set('#3d8fd6');
+    else { groundColor(x, z, h, 0, col); const shade = clamp(0.85 + (W.heightAt(x - 60, z - 60) - h) * -0.012, 0.6, 1.25); col.multiplyScalar(shade); }
+    col.convertLinearToSRGB();
+    const k = (j * nx + i) * 4; img.data[k] = col.r * 255; img.data[k + 1] = col.g * 255; img.data[k + 2] = col.b * 255; img.data[k + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  mapImage = c;
+  return c;
+}
+function renderMap(L, R) {
+  const wrap = el('div', { style: 'position:relative;width:100%;max-width:440px;margin:0 auto' });
+  const cv = el('canvas', { style: 'width:100%;height:auto;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.25);display:block' });
+  const Wd = 440, Hd = 550; cv.width = Wd * 2; cv.height = Hd * 2;
+  const ctx = cv.getContext('2d'); ctx.scale(2, 2);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(worldMapImage(), 0, 0, Wd, Hd);
+  const P = (x, z) => [(x + W.BOUNDS.x) / (2 * W.BOUNDS.x) * Wd, (z + W.BOUNDS.z) / (2 * W.BOUNDS.z) * Hd];
+  ctx.strokeStyle = 'rgba(120,60,20,.85)'; ctx.lineWidth = 2; ctx.setLineDash([5, 3]);
+  for (const r of W.ROADS) { ctx.beginPath(); r.forEach(([x, z], i) => { const [a, b] = P(x, z); i ? ctx.lineTo(a, b) : ctx.moveTo(a, b); }); ctx.stroke(); }
+  ctx.setLineDash([]);
+  ctx.textAlign = 'center'; ctx.font = 'italic 13px Georgia, serif';
+  for (const r of W.REGIONS) { const [a, b] = P(r.x, r.z + (r.id === 'vale' ? 700 : 900)); ctx.fillStyle = 'rgba(20,14,30,.75)'; ctx.fillText(`${r.name} · ${r.lv[0]}-${r.lv[1]}`, a, b); }
+  ctx.font = '600 12px Georgia, serif';
+  for (const t of W.TOWNS) { const [a, b] = P(t.x, t.z); ctx.fillStyle = '#2b1e14'; ctx.fillRect(a - 4, b - 4, 8, 8); ctx.fillStyle = '#fbf1d9'; ctx.strokeStyle = '#2b1e14'; ctx.lineWidth = 3; ctx.strokeText(t.name, a, b - 8); ctx.fillText(t.name, a, b - 8); }
+  { const [a, b] = P(W.PLACES.town.x, W.PLACES.town.z); ctx.strokeText('Emberhollow', a, b - 10); ctx.fillText('Emberhollow', a, b - 10); }
+  for (const id of W.WAYSHRINES) {
+    const o = W.OBJECTS[id], [a, b] = P(o.x, o.z), known = (ch.shrines || []).includes(id);
+    ctx.beginPath(); ctx.arc(a, b, known ? 4.5 : 3.5, 0, Math.PI * 2); ctx.fillStyle = known ? '#7fe3ff' : 'rgba(255,255,255,.55)'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#1a2a3a'; ctx.stroke();
+  }
+  // you
+  const [px, pz] = P(player.x, player.z);
+  ctx.save(); ctx.translate(px, pz); ctx.rotate(-player.dir + Math.PI);
+  ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 6); ctx.lineTo(0, 3); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fillStyle = '#e8733a'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
+  wrap.append(cv);
+  const reg = W.regionAt(player.x, player.z);
+  L.append(el('h3', {}, 'The Known World'), wrap);
+  R.append(el('h3', {}, `You are in ${reg.name}`),
+    el('p', {}, `Monsters here are level ${reg.lv[0]}-${reg.lv[1]}. The world is 16 km wide and 20 km tall (about 320 km²).`),
+    el('p', {}, `Blue dots are wayshrines you have found (${(ch.shrines || []).length} of ${W.WAYSHRINES.length}); white ones are still waiting. Touch a wayshrine to heal and travel to any wayshrine you have found.`),
+    el('h4', {}, 'REGIONS'),
+    ...W.REGIONS.map((r) => el('div', { class: 'entry' }, el('b', {}, r.name), el('div', { class: 's' }, `Level ${r.lv[0]}-${r.lv[1]}${r.town ? ` · town: ${r.town}` : ' · town: Emberhollow'}`))));
 }
 function renderBook() {
   const tabs = $('bookTabs'); tabs.innerHTML = '';
@@ -1821,6 +2244,7 @@ function renderBook() {
       el('p', {}, 'Bring a monster under 40% health, then play Bind to add it to your Book. Other wizards can walk into your circle to help.'),
       el('h4', {}, 'ACCOUNT'), el('div', { class: 'row' }, el('button', { class: 'btn-line', onclick: logout }, 'Log out')));
   }
+  if (bookTab === 'Map') renderMap(L, R);
   if (bookTab === 'Spells') {
     if (!ch.hasBook) L.append(el('p', {}, 'Your Book is still sleeping in the Sunken Shrine. Your spells wake with it.'));
     const deck = W.deckFor(ch), counts = {};
@@ -1893,6 +2317,8 @@ function renderBook() {
 
 // ============================================================================ shops
 let currentShop = null;
+let travelData = null;
+function fadeFlash() { const f = $('fade'); if (!f) return; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 450); }
 function openShop(shop) { currentShop = shop; mode = 'shop'; setExploreUI(false); renderShop(); $('shopWin').hidden = false; }
 function closeShop() { $('shopWin').hidden = true; currentShop = null; if (mode === 'shop') { mode = 'explore'; setExploreUI(true); } }
 $('shopWin').addEventListener('click', (e) => { if (e.target.id === 'shopWin') closeShop(); });
@@ -1900,6 +2326,21 @@ function renderShop() {
   const b = $('shopBody'); b.innerHTML = '';
   const item = (name, desc, label, disabled, onclick) => el('div', { class: 'item' }, el('div', {}, el('b', {}, name), el('span', {}, desc)), el('button', { class: 'btn-ink', disabled, onclick }, label));
   b.append(el('button', { class: 'close', onclick: closeShop, 'aria-label': 'Close' }, '×'));
+  if (currentShop === 'travel' && travelData) {
+    const here = W.OBJECTS[travelData.here];
+    b.append(el('h2', {}, 'Wayshrine'), el('p', {}, `You are at ${here.travelName || here.name}. Step through to any wayshrine you have found (${travelData.list.length} of ${W.WAYSHRINES.length}). Wayshrines also heal you.`));
+    const byRegion = {};
+    for (const id of travelData.list) { const o = W.OBJECTS[id]; (byRegion[o.region] = byRegion[o.region] || []).push(id); }
+    for (const reg of W.REGIONS) {
+      const ids = byRegion[reg.id]; if (!ids) continue;
+      b.append(el('h4', { style: 'font:14px var(--display);letter-spacing:.1em;color:var(--ink-soft);margin:10px 0 0' }, `${reg.name.toUpperCase()} · LEVEL ${reg.lv[0]}-${reg.lv[1]}`));
+      for (const id of ids) {
+        const o = W.OBJECTS[id], km = (Math.hypot(o.x - player.x, o.z - player.z) / 1000).toFixed(1);
+        b.append(item(o.travelName || o.name.replace(' Wayshrine', ''), id === travelData.here ? 'You are here' : `${km} km away`, 'Travel', id === travelData.here, () => { closeShop(); socket.emit('travel', { id }); }));
+      }
+    }
+    b.append(el('p', {}, 'Find more wayshrines along the roads and in every town. Open the Map in your Book to see them.'));
+  }
   if (currentShop === 'vesk') {
     b.append(el('h2', {}, 'Vesk the Smith'), el('p', {}, `"No questions, no Archivist. Gold only." You have ${ch.gold} gold.`));
     for (const s of W.SHOP) { const sold = s.once && ch.taken[s.once]; b.append(item(s.name, s.desc, sold ? 'Sold' : `${s.cost} gold`, sold || ch.gold < s.cost, () => socket.emit('shop_buy', { item: s.id }))); }
@@ -2179,7 +2620,8 @@ function mounted() { return !!(ch && zone === 'world' && ch.look.mount !== 'moun
 function groundY(x, z) {
   if (zone !== 'world') return 0;
   const T = W.PLACES.town, onCircle = Math.hypot(x - T.x, z - T.z) < 4.7 ? 0.36 : 0;
-  return Math.max(W.heightAt(x, z) + onCircle, W.WATER_Y - 0.5);
+  const h = W.heightAt(x, z) + onCircle;
+  return Math.hypot(x - W.LAKE.x, z - W.LAKE.z) < W.LAKE.r * 1.25 ? Math.max(h, W.WATER_Y - 0.5) : h;
 }
 
 function updatePlayer(dt, t) {
@@ -2203,7 +2645,14 @@ function updatePlayer(dt, t) {
     mx /= ml; mz /= ml;
     const sp = RUN * (mounted() ? W.MOUNT_SPEED : 1) * mag * dt;
     let nx = player.x + mx * sp, nz = player.z + mz * sp;
-    if (zone === 'world') { if (W.walkable(nx, nz)) { player.x = nx; player.z = nz; } }
+    if (zone === 'world') {
+      // Slide along walls, trees and fences instead of stopping dead. If you are somehow inside something, you can walk out.
+      const stuck = blockedAt(player.x, player.z);
+      const ok = (x, z) => W.walkable(x, z) && (stuck || !blockedAt(x, z));
+      if (ok(nx, nz)) { player.x = nx; player.z = nz; }
+      else if (ok(nx, player.z)) player.x = nx;
+      else if (ok(player.x, nz)) player.z = nz;
+    }
     else { const h = W.HOUSES[houseState ? houseState.type : 'cottage']; player.x = clamp(nx, -h.w / 2 + 0.5, h.w / 2 - 0.5); player.z = clamp(nz, -h.d / 2 + 0.5, h.d / 2 - 0.5); }
     player.dir = Math.atan2(mx, mz);
     moving = true;
@@ -2236,7 +2685,7 @@ function updateRemotes(dt, t) {
   for (const r of remotes.values()) {
     const s = sampleSnap(r.buffer, at);
     r.x = s.x; r.z = s.z;
-    const visible = r.zone === zone;
+    const visible = r.zone === zone && Math.abs(s.x - player.x) < 260 && Math.abs(s.z - player.z) < 260;
     r.avatar.visible = visible;
     if (r.pet) r.pet.visible = visible;
     if (!visible) continue;
@@ -2252,6 +2701,9 @@ function updateMobs(dt, t) {
   const at = serverNow() - 200;
   for (const m of mobs.values()) {
     const inMyDuel = duel && duel.view.mob.id === m.id;
+    const near = inMyDuel || (zone === 'world' && Math.abs(m.x - player.x) < 240 && Math.abs(m.z - player.z) < 240);
+    m.mesh.visible = near;
+    if (!near) { const s = m.buffer[m.buffer.length - 1]; m.x = s.x; m.z = s.z; continue; }
     if (!inMyDuel) {
       const s = sampleSnap(m.buffer, at);
       m.mesh.position.set(s.x, mobY(m.sp, s.x, s.z), s.z);
@@ -2299,14 +2751,15 @@ function updateWorld(dt, t) {
   sleeperRunes.forEach((r, i) => { r.material.emissiveIntensity = 0.9 + Math.sin(t * 1.1 + i * 0.7) * 0.6; });
   for (const s of Object.values(sigilMeshes)) { s.ring.rotation.y = t * 1.2; s.ring.position.y = 3.9 + Math.sin(t * 2) * 0.12; }
   for (const [id, m] of Object.entries(sphereMeshes)) { if (!m.visible) continue; const s = W.SPHERES.find((x) => x.id === id); m.rotation.y = t * 1.5; m.position.y = W.heightAt(s.x, s.z) + 1.2 + Math.sin(t * 2 + s.x) * 0.2; }
-  for (const n of Object.values(npcMeshes)) { animAvatar(n, t, false, false); const mk = n.userData.questMark; if (mk.visible) { mk.rotation.y = t * 2; mk.position.y = 4.1 + Math.sin(t * 3) * 0.12; } }
+  for (const n of Object.values(npcMeshes)) { if (!n.visible) continue; animAvatar(n, t, false, false); const mk = n.userData.questMark; if (mk.visible) { mk.rotation.y = t * 2; mk.position.y = 4.1 + Math.sin(t * 3) * 0.12; } }
   for (const r of rings.values()) r.mesh.children[0].rotation.z = t * 0.5;
+  for (const g of Object.values(wayshrineMeshes)) if (g.visible) { g.userData.crystal.rotation.y = t * 1.2; g.userData.crystal.position.y = 2.6 + Math.sin(t * 1.6) * 0.15; g.userData.ring.rotation.z = t * 0.6; }
   for (const it of houseItems) if (it.userData.spin) it.userData.spin.rotation.y = t * 0.8;
   // Sky
   inkSky = lerp(inkSky, inkSkyTarget, Math.min(dt * 2, 1));
   if (zone === 'world') {
     scene.fog.color.copy(FOG_DUSK).lerp(new THREE.Color('#3a2238'), inkSky);
-    scene.fog.near = lerp(70, 50, inkSky); scene.fog.far = lerp(280, 220, inkSky);
+    scene.fog.near = lerp(140, 50, inkSky); scene.fog.far = lerp(720, 260, inkSky);
     sky.material.color.setRGB(1, 1, 1).lerp(new THREE.Color('#5a3050'), inkSky);
     hemi.intensity = lerp(DAY.hemi, 0.35, inkSky);
     sun.intensity = lerp(DAY.sun, 0.6, inkSky);
@@ -2339,9 +2792,28 @@ function updateWorld(dt, t) {
     $('timer').textContent = duelAnimating ? '…' : `${left}s`;
   }
 }
+let cullTimer = 0;
+/** Hide things that are far away (the world is big; only what's near you gets drawn). */
+function cullFar(dt) {
+  cullTimer -= dt; if (cullTimer > 0) return; cullTimer = 0.25;
+  const px = player.x, pz = player.z, world = zone === 'world';
+  const valeNear = world && Math.hypot(px, pz) < 1500;
+  for (const o of VALE_STATIC) o.visible = valeNear;
+  for (const [id, m] of Object.entries(npcMeshes)) {
+    let show = world && Math.abs(W.NPCS[id].x - px) < 220 && Math.abs(W.NPCS[id].z - pz) < 220;
+    if (id === 'maren') show = show && ch.faction !== 'free';
+    if (id === 'ilsa') show = show && ch.faction === 'free';
+    m.visible = show;
+  }
+  for (const { t, g } of townGroups) g.visible = world && Math.hypot(t.x - px, t.z - pz) < 900;
+  for (const [id, g] of Object.entries(wayshrineMeshes)) { const o = W.OBJECTS[id]; g.visible = world && Math.hypot(o.x - px, o.z - pz) < 700; }
+  chunkGroup.visible = seaMesh.visible = wideGroup.visible = world;
+}
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   runTasks(dt);
+  if (ch && zone === 'world' && mode !== 'boot') updateChunks(player.x, player.z, IS_TOUCH ? 4 : 6);
+  if (ch) cullFar(dt);
   if (ch) {
     updatePlayer(dt, t);
     updateRemotes(dt, t);
@@ -2359,6 +2831,7 @@ function frame() {
 // ============================================================================ start
 async function boot() {
   requestAnimationFrame(frame);
+  if (resetToken) { mode = 'auth'; setExploreUI(false); showScreen('authScreen'); showPanel('resetForm'); return; }
   if (token) {
     $('loading').textContent = 'Opening the Book…';
     const r = await api('/api/me').catch(() => ({ error: 'Could not reach the server.' }));
