@@ -184,8 +184,9 @@
       mctx.strokeStyle = '#18202a';
       mctx.lineWidth = 1;
       mctx.beginPath();
-      for (let x = 500; x < world.width; x += 500) { mctx.moveTo(Math.round(x * sx) + .5, 0); mctx.lineTo(Math.round(x * sx) + .5, H); }
-      for (let y = 500; y < world.height; y += 500) { mctx.moveTo(0, Math.round(y * sy) + .5); mctx.lineTo(W, Math.round(y * sy) + .5); }
+      const gridStep = world.width > 1000 ? 500 : 20;
+      for (let x = gridStep; x < world.width; x += gridStep) { mctx.moveTo(Math.round(x * sx) + .5, 0); mctx.lineTo(Math.round(x * sx) + .5, H); }
+      for (let y = gridStep; y < world.height; y += gridStep) { mctx.moveTo(0, Math.round(y * sy) + .5); mctx.lineTo(W, Math.round(y * sy) + .5); }
       mctx.stroke();
 
       const players = net.selfId === null ? [] : net.getRemotePlayers();
@@ -195,7 +196,7 @@
       mctx.textAlign = 'center';
 
       for (const p of players) {
-        const px = p.x * sx, py = p.y * sy;
+        const px = (p.x - (world.minX || 0)) * sx, py = (p.y - (world.minZ || 0)) * sy;
         mctx.fillStyle = p.color;
         mctx.beginPath(); mctx.arc(px, py, r, 0, Math.PI * 2); mctx.fill();
         if (p.anim) {

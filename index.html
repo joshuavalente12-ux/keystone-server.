@@ -1,513 +1,2119 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Keystone Realm</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap">
-  <style>
-    :root {
-      --ink: #f2ecff; --muted: #b9b0d6; --glass: rgba(14, 10, 32, .62); --line: rgba(190, 170, 255, .22);
-      --accent: #8f7bff; --accent-2: #5ce1e6;
-      --display: "Cinzel", Georgia, serif; --ui: system-ui, -apple-system, "Segoe UI", sans-serif;
-    }
-    html, body { margin: 0; height: 100%; background: #0c0a1f; color: var(--ink); font: 14px/1.4 var(--ui); overflow: hidden; }
-    canvas#scene { display: block; width: 100%; height: 100%; touch-action: none; }
-    * { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-    input { -webkit-user-select: text; user-select: text; }
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>Keystone Realms</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+  /* Layout: full-screen 3D realm; glass HUD in the corners; the Book is the one parchment surface (duel hand, menus, dialogue). Single dusk look by design. */
+  :root {
+    color-scheme: dark;
+    --night: #12142a; --mist: #d9dcef; --mist-dim: rgba(217,220,239,.65);
+    --glass: rgba(16,16,36,.72); --glass-line: rgba(217,220,239,.18);
+    --parchment: #ecdcb8; --parchment-2: #dcc597; --card: #f7ecd2;
+    --ink: #2b1e14; --ink-soft: #6b5640; --villain: #8a1f2a;
+    --ember: #e8823a; --arcane: #93b8ff; --gold: #e6c35c; --danger: #e05a52; --life: #6fcf7f;
+    --display: "IM Fell English SC", "Palatino Linotype", Georgia, serif;
+    --book: "IM Fell English", "Palatino Linotype", Georgia, serif;
+    --ui: "Alegreya Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: var(--night); color: var(--mist); font: 15px/1.4 var(--ui); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { -webkit-user-select: none; user-select: none; }
+  input { -webkit-user-select: text; user-select: text; font: inherit; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  canvas#world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hud { position: fixed; z-index: 5; }
+  .glass { background: var(--glass); border: 1px solid var(--glass-line); border-radius: 12px; backdrop-filter: blur(6px); }
+  .parch { background: linear-gradient(var(--parchment), var(--parchment-2)); color: var(--ink); }
+  .btn { border: 1px solid var(--glass-line); background: var(--glass); border-radius: 999px; padding: 10px 16px; font-weight: 600; backdrop-filter: blur(6px); }
+  .btn-ember { background: var(--ember); color: #1b0f06; border-color: transparent; }
+  .btn-ink { background: var(--ink); color: var(--parchment); border: 0; border-radius: 8px; padding: 9px 16px; font: 17px var(--display); letter-spacing: .06em; }
+  .btn-ink:disabled, .btn-line:disabled { opacity: .35; cursor: default; }
+  .btn-line { background: none; border: 1.5px solid var(--ink); color: var(--ink); border-radius: 8px; padding: 7px 12px; font-weight: 600; font-size: 13px; }
+  .btn-line.on { background: var(--ink); color: var(--parchment); }
+  .rank { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font: 14px var(--display); color: #14121f; flex: none; }
+  .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--life); border-radius: 3px; transition: width .3s; }
+  .bar.xp > i { background: var(--arcane); }
+  .bar.low > i { background: var(--danger); }
 
-    #hud {
-      position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); left: calc(10px + env(safe-area-inset-left, 0px));
-      background: var(--glass); border: 1px solid var(--line); padding: 6px 12px; border-radius: 999px;
-      font-size: 13px; backdrop-filter: blur(6px); display: flex; gap: 10px; align-items: center;
-    }
-    #hud b { font-family: var(--display); letter-spacing: .04em; }
-    #hud .dot { width: 8px; height: 8px; border-radius: 50%; background: #ff6b6b; }
-    #hud .dot.on { background: #3ddc84; }
+  /* ---------- auth + character creation ---------- */
+  .screen { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; overflow-y: auto; padding: max(18px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    background: radial-gradient(ellipse at 50% 70%, rgba(18,20,42,.2), rgba(10,10,24,.82)); }
+  .screen h1 { font: clamp(44px, 11vw, 92px)/.95 var(--display); margin: 0; color: #f5ead2; text-shadow: 0 4px 30px rgba(0,0,0,.6); text-align: center; text-wrap: balance; }
+  .screen .sub { font: italic clamp(16px, 4vw, 21px) var(--book); color: var(--mist); text-align: center; margin: 8px 0 22px; }
+  .panel { width: min(420px, 100%); padding: 20px; border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .panel.wide { width: min(760px, 100%); }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  .tabs button { flex: 1; padding: 9px; border-radius: 8px; border: 1.5px solid var(--ink); background: none; color: var(--ink); font: 17px var(--display); }
+  .tabs button.on { background: var(--ink); color: var(--parchment); }
+  .field { display: grid; gap: 4px; margin-bottom: 12px; font: 600 13px var(--ui); color: var(--ink-soft); }
+  .field input { padding: 11px 12px; border-radius: 8px; border: 1.5px solid rgba(43,30,20,.35); background: rgba(255,255,255,.55); color: var(--ink); font-size: 16px; }
+  .err { color: var(--villain); font: 600 14px var(--ui); min-height: 1.3em; margin: 4px 0 8px; }
+  .schools { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .school { text-align: left; border: 2px solid rgba(43,30,20,.25); border-radius: 10px; padding: 10px; background: rgba(255,255,255,.35); color: var(--ink); display: grid; gap: 3px; }
+  .school.on { border-color: var(--ink); background: rgba(255,255,255,.7); }
+  .school b { font: 19px var(--display); display: flex; align-items: center; gap: 7px; }
+  .school b i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .school span { font-size: 13px; color: var(--ink-soft); }
+  .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sw { width: 32px; height: 32px; border-radius: 50%; border: 3px solid rgba(255,255,255,.6); }
+  .sw.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--parchment); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
-    #chat {
-      position: fixed; left: calc(10px + env(safe-area-inset-left, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-      width: min(360px, calc(100% - 20px));
-    }
-    #log { background: var(--glass); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; max-height: 120px; overflow-y: auto; margin-bottom: 6px; font-size: 13px; backdrop-filter: blur(6px); }
-    #log:empty { display: none; }
-    #log div { margin: 2px 0; word-wrap: break-word; }
-    #log .sys { color: var(--muted); font-style: italic; }
-    #chatInput { width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--glass); color: var(--ink); font-size: 16px; outline: none; }
-    #chatInput:focus { border-color: var(--accent); }
+  /* ---------- HUD ---------- */
+  #leftcol { top: calc(10px + env(safe-area-inset-top, 0px)); left: calc(10px + env(safe-area-inset-left, 0px)); display: grid; gap: 8px; width: min(300px, calc(100vw - 150px)); }
+  #me { padding: 8px 11px; display: grid; gap: 4px; }
+  #me .nm { display: flex; gap: 8px; align-items: center; font: 17px var(--display); letter-spacing: .03em; }
+  #me .nm small { font: 500 12px var(--ui); color: var(--mist-dim); margin-left: auto; }
+  #quests { padding: 8px 11px; border-radius: 4px 14px 4px 14px; display: grid; gap: 6px; }
+  #quests .q b { font: 13px var(--display); letter-spacing: .08em; color: var(--ink-soft); display: flex; justify-content: space-between; gap: 6px; }
+  #quests .q b span { font: 500 12px var(--ui); font-variant-numeric: tabular-nums; }
+  #quests .q div { font: 15px/1.25 var(--book); }
+  #res { top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 50vw; }
+  .pill { padding: 4px 10px; font: 500 14px var(--ui); font-variant-numeric: tabular-nums; display: inline-flex; gap: 6px; align-items: center; border-radius: 999px; }
+  .pill i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  #toast { top: 34%; left: 50%; transform: translateX(-50%); padding: 8px 14px; text-align: center; max-width: min(440px, 84vw); z-index: 30; pointer-events: none; transition: opacity .3s; font-weight: 500; }
+  #toast.off { opacity: 0; }
+  #stick { left: calc(20px + env(safe-area-inset-left, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); width: 128px; height: 128px; border-radius: 50%; background: rgba(217,220,239,.07); border: 2px solid rgba(217,220,239,.22); touch-action: none; display: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(217,220,239,.38); pointer-events: none; }
+  #actions { right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  #actions .mini { display: flex; gap: 8px; }
+  #btnAct { min-height: 50px; max-width: 230px; font-size: 16px; }
+  #btnBook { font-family: var(--display); letter-spacing: .06em; }
+  #chat { left: calc(10px + env(safe-area-inset-left, 0px)); bottom: calc(160px + env(safe-area-inset-bottom, 0px)); width: min(340px, calc(100vw - 20px)); display: grid; gap: 6px; }
+  #chatLog { max-height: 150px; overflow-y: auto; padding: 6px 10px; font-size: 14px; }
+  #chatLog:empty { display: none; }
+  #chatLog div { margin: 2px 0; word-wrap: break-word; }
+  #chatLog .sys { color: var(--mist-dim); font-style: italic; }
+  #chatLog b { color: var(--gold); font-weight: 600; }
+  #chatInput { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--glass-line); background: var(--glass); color: var(--mist); font-size: 16px; }
+  #hint { left: 50%; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); font-size: 12px; color: var(--mist-dim); white-space: nowrap; }
+  @media (pointer: fine) { #chat { bottom: calc(40px + env(safe-area-inset-bottom, 0px)); } }
+  @media (pointer: coarse) { #stick { display: block; } #hint { display: none; } #chat.closed { display: none; } }
+  @media (pointer: fine) { #btnChat { display: none; } }
 
-    #stick {
-      position: fixed; display: none; width: 140px; height: 140px; border-radius: 50%; touch-action: none;
-      right: calc(20px + env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-      background: rgba(143, 123, 255, .12); border: 2px solid rgba(190, 170, 255, .3);
-    }
-    #knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: rgba(190, 170, 255, .45); pointer-events: none; }
-    #help { position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); font-size: 12px; color: var(--muted); background: var(--glass); border: 1px solid var(--line); padding: 6px 10px; border-radius: 999px; }
-    @media (pointer: coarse) {
-      #stick { display: block; }
-      #chat { width: min(360px, calc(100% - 190px)); }
-    }
+  /* ---------- dialogue ---------- */
+  #dialog { left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: min(640px, calc(100vw - 20px)); z-index: 22; border-radius: 6px 18px 6px 18px; padding: 14px 18px 12px; box-shadow: 0 10px 40px rgba(0,0,0,.5); cursor: pointer; }
+  #dialog .who { font: 18px var(--display); letter-spacing: .08em; color: var(--ink-soft); }
+  #dialog .who.villain { color: var(--villain); }
+  #dialog .line { font: 19px/1.4 var(--book); margin: 4px 0 8px; max-width: 62ch; }
+  #dialog .more { font: 12px var(--ui); color: var(--ink-soft); text-align: right; }
+  #dialog .choices { display: grid; gap: 8px; margin-top: 6px; }
+  #dialog .choices button { text-align: left; background: rgba(43,30,20,.08); border: 1px solid rgba(43,30,20,.25); border-radius: 8px; padding: 10px 12px; font: 17px var(--book); color: var(--ink); }
 
-    #join {
-      position: fixed; inset: 0; display: grid; place-items: center; padding: 20px;
-      background: radial-gradient(ellipse at 50% 30%, #2a1f5c 0%, #0c0a1f 70%);
-    }
-    #join form { display: grid; gap: 12px; width: min(300px, 100%); text-align: center; }
-    #join h1 { font: 700 34px/1.1 var(--display); margin: 0; letter-spacing: .05em; color: var(--ink); text-shadow: 0 0 24px rgba(143, 123, 255, .6); }
-    #join p { margin: 0 0 6px; color: var(--muted); }
-    #nameInput { padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); font-size: 16px; text-align: center; outline: none; }
-    #nameInput:focus { border-color: var(--accent); }
-    #join button { padding: 12px; border: 0; border-radius: 10px; background: linear-gradient(135deg, var(--accent), #6a52e8); color: #fff; font: 600 16px var(--ui); cursor: pointer; }
-    #join button:disabled { opacity: .6; }
-    #joinError { color: #ff8a8a; min-height: 1.2em; font-size: 13px; }
-  </style>
+  /* ---------- duel ---------- */
+  #foe { top: calc(10px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(380px, calc(100vw - 20px)); padding: 8px 12px 10px; }
+  #foe .top { display: flex; align-items: center; gap: 8px; font: 19px var(--display); }
+  #foe .tags { margin-left: auto; font: 500 12px var(--ui); color: var(--gold); text-align: right; }
+  #foe .bar { height: 9px; margin-top: 6px; }
+  #foe .pips, #allies .pips { display: flex; gap: 3px; margin-top: 5px; }
+  .pips i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.18); }
+  .pips i.on { background: var(--gold); box-shadow: 0 0 6px var(--gold); }
+  #allies { top: calc(84px + env(safe-area-inset-top, 0px)); left: calc(10px + env(safe-area-inset-left, 0px)); display: grid; gap: 6px; width: min(230px, 46vw); }
+  #allies .ally { padding: 6px 9px; }
+  #allies .ally .n { display: flex; justify-content: space-between; gap: 6px; font: 500 13px var(--ui); }
+  #allies .ally .n em { font-style: normal; color: var(--gold); font-size: 11px; }
+  #allies .ally.down { opacity: .5; }
+  #allies .sum { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-top: 4px; }
+  #allies .sum .bar { flex: 1; height: 4px; }
+  #timer { top: calc(84px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); padding: 6px 12px; font: 600 18px var(--ui); font-variant-numeric: tabular-nums; }
+  #hand { left: 0; right: 0; bottom: 0; z-index: 15; padding: 10px max(10px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); border-top: 3px solid #b99a64; box-shadow: 0 -10px 40px rgba(0,0,0,.45); }
+  #hand .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  #hand .head h3 { margin: 0; font: 19px var(--display); letter-spacing: .06em; }
+  #handHint { flex: 1; min-width: 140px; font: italic 15px var(--book); color: var(--ink-soft); }
+  #cards { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 4px; }
+  .card { flex: 0 0 auto; width: 128px; min-height: 150px; text-align: left; background: var(--card); border: 2px solid var(--ink); border-radius: 10px; padding: 7px 8px; color: var(--ink); display: grid; grid-template-rows: auto auto auto 1fr; gap: 2px; position: relative; overflow: hidden; }
+  .card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 6px; background: var(--sc, var(--ink)); }
+  .card:disabled { opacity: .4; cursor: default; }
+  .card.chosen { outline: 3px solid var(--ember); outline-offset: 2px; transform: translateY(-6px); }
+  .card .cost { display: flex; gap: 3px; margin-top: 4px; min-height: 10px; }
+  .card .cost i { width: 9px; height: 9px; border-radius: 50%; background: var(--gold); border: 1px solid var(--ink); }
+  .card .cn { font: 700 16px/1.1 var(--book); }
+  .card .cs { font: 700 10px var(--ui); color: var(--ink-soft); text-transform: uppercase; letter-spacing: .06em; }
+  .card .cd { font: 12px/1.25 var(--ui); color: var(--ink-soft); }
+  #banner { top: 34%; left: 50%; transform: translate(-50%, -50%); z-index: 25; padding: 18px 26px; text-align: center; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.5); width: min(420px, calc(100vw - 30px)); }
+  #banner h2 { margin: 0 0 6px; font: 34px var(--display); }
+  #banner p { margin: 4px 0; font: 17px var(--book); }
+
+  /* ---------- the Book + shops ---------- */
+  .overlay { position: fixed; inset: 0; z-index: 26; background: rgba(8,8,18,.6); display: grid; place-items: center; padding: max(10px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); }
+  .book { width: min(980px, 100%); height: min(720px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); border-radius: 6px; box-shadow: 0 0 0 6px #4a2f1c, 0 0 0 8px #2b1a0f, 0 30px 80px rgba(0,0,0,.6); overflow: hidden; }
+  .book header { display: flex; align-items: center; gap: 6px; padding: 10px 12px 0; min-width: 0; border-bottom: 1px solid rgba(43,30,20,.2); }
+  .book header h2 { font: 24px var(--display); margin: 0 10px 8px 4px; }
+  .book nav { display: flex; gap: 4px; overflow-x: auto; flex: 1; min-width: 0; padding-bottom: 8px; }
+  .book nav button { border: 0; background: none; color: var(--ink-soft); font: 16px var(--display); padding: 6px 10px; border-radius: 6px; white-space: nowrap; }
+  .book nav button.on { background: var(--ink); color: var(--parchment); }
+  .book .close { border: 0; background: none; font: 30px/1 var(--display); color: var(--ink); padding: 0 8px 8px; }
+  .pages { overflow-y: auto; overflow-x: hidden; padding: 14px 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-content: start; }
+  @media (max-width: 760px) { .pages { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 12px 12px 18px; } .book header h2 { display: none; } }
+  .pages .full { grid-column: 1 / -1; }
+  .pg { min-width: 0; display: grid; gap: 8px; align-content: start; }
+  .pg h3 { font: 22px var(--display); margin: 0; }
+  .pg h4 { font: 14px var(--display); letter-spacing: .1em; color: var(--ink-soft); margin: 8px 0 0; }
+  .pg p { font: 16px/1.45 var(--book); margin: 0; max-width: 62ch; }
+  .entry { border-top: 1px solid rgba(43,30,20,.2); padding-top: 8px; display: grid; gap: 5px; }
+  .entry .h { display: flex; align-items: center; gap: 8px; }
+  .entry .h b { font: 700 18px var(--book); }
+  .entry .h em { font: 700 11px var(--ui); font-style: normal; color: var(--villain); letter-spacing: .05em; }
+  .entry .s { font: 13px var(--ui); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); gap: 6px; }
+  .tile { border: 1.5px solid rgba(43,30,20,.25); border-radius: 8px; padding: 7px 9px; background: rgba(255,255,255,.35); text-align: left; color: var(--ink); display: grid; gap: 2px; }
+  .tile.on { border-color: var(--ink); background: rgba(255,255,255,.75); }
+  .tile b { font: 700 15px var(--book); }
+  .tile span { font: 12px var(--ui); color: var(--ink-soft); }
+  .tile:disabled { opacity: .45; cursor: default; }
+  .deck { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(120px, 100%), 1fr)); gap: 6px; }
+  .shopwin { width: min(560px, 100%); max-height: 100%; overflow-y: auto; padding: 18px 20px; border-radius: 6px; box-shadow: 0 30px 80px rgba(0,0,0,.6); position: relative; }
+  .shopwin h2 { font: 26px var(--display); margin: 0; }
+  .shopwin > p { font: italic 16px/1.4 var(--book); color: var(--ink-soft); margin: 4px 0 10px; }
+  .item { display: flex; gap: 10px; align-items: center; border-top: 1px solid rgba(43,30,20,.2); padding: 9px 0; }
+  .item div { flex: 1; min-width: 0; }
+  .item b { font: 700 17px var(--book); display: block; }
+  .item span { font: 13px var(--ui); color: var(--ink-soft); }
+  .shopwin .close { position: absolute; top: 6px; right: 8px; border: 0; background: none; font: 30px/1 var(--display); color: var(--ink); }
+  #placebar { left: 50%; transform: translateX(-50%); bottom: calc(160px + env(safe-area-inset-bottom, 0px)); padding: 8px; display: flex; gap: 8px; align-items: center; z-index: 12; }
+  #placebar span { font: 600 14px var(--ui); padding: 0 6px; }
+  #fade { position: fixed; inset: 0; background: #07070f; z-index: 35; opacity: 0; pointer-events: none; transition: opacity .5s; }
+  #fade.on { opacity: 1; }
+  #floaters { position: fixed; inset: 0; pointer-events: none; z-index: 11; }
+  .fl { position: absolute; font: 700 22px var(--ui); color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.85); transform: translate(-50%, -50%); white-space: nowrap; }
+  .fl.small { font-size: 15px; color: var(--gold); }
+  .fl.heal { color: var(--life); }
+  .fl.crit { color: var(--ember); font-size: 26px; }
+  .fl.miss { color: var(--mist-dim); font-size: 16px; font-style: italic; }
+  #loading { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; background: var(--night); font: 22px var(--display); letter-spacing: .08em; }
+  @media (prefers-reduced-motion: reduce) { #fade, #toast, .bar > i { transition: none; } }
+</style>
 </head>
 <body>
-  <canvas id="scene"></canvas>
-  <div id="hud"><span class="dot" id="netDot"></span><b>Keystone Realm</b><span id="count">—</span></div>
-  <div id="help">Drag to look around</div>
-  <div id="chat">
-    <div id="log"></div>
-    <input id="chatInput" maxlength="120" placeholder="Say something…" enterkeyhint="send" autocomplete="off" />
-  </div>
-  <div id="stick" aria-label="Movement joystick"><div id="knob"></div></div>
+<canvas id="world" aria-label="The Hollow Vale"></canvas>
 
-  <div id="join">
-    <form id="joinForm">
-      <h1>Keystone Realm</h1>
-      <p>Enter the realm. Everyone here is live.</p>
-      <input id="nameInput" maxlength="16" placeholder="Your wizard name" required autocomplete="off" />
-      <button type="submit" id="joinBtn">Enter</button>
-      <div id="joinError"></div>
+<!-- HUD -->
+<div class="hud" id="leftcol" hidden>
+  <div class="glass" id="me">
+    <div class="nm"><span class="rank" id="meSchool"></span><span id="meName"></span><small id="meLevel"></small></div>
+    <div class="bar" id="meHp"><i></i></div>
+    <div class="bar xp" id="meXp"><i></i></div>
+  </div>
+  <div class="parch" id="quests"></div>
+</div>
+<div class="hud" id="res" hidden>
+  <span class="pill glass" title="Gold"><i style="background: var(--gold)"></i><span id="gold">0</span></span>
+  <span class="pill glass" title="AP spheres"><i style="background: var(--arcane)"></i><span id="ap">0</span> AP</span>
+  <span class="pill glass" id="online" title="Wizards online">1 online</span>
+</div>
+<div class="hud glass off" id="toast"></div>
+<div class="hud" id="stick" hidden><div id="knob"></div></div>
+<div class="hud" id="actions" hidden>
+  <button class="btn btn-ember" id="btnAct" hidden></button>
+  <div class="mini">
+    <button class="btn" id="btnChat" aria-label="Chat">Chat</button>
+    <button class="btn" id="btnBook">Book</button>
+  </div>
+</div>
+<div class="hud closed" id="chat" hidden>
+  <div class="glass" id="chatLog"></div>
+  <input id="chatInput" maxlength="140" placeholder="Say something… (Enter)" enterkeyhint="send" autocomplete="off" />
+</div>
+<div class="hud" id="hint" hidden>WASD move · drag to look · scroll zoom · E interact · B Book · Enter chat</div>
+<div class="hud glass" id="placebar" hidden><span id="placeName"></span><button class="btn" id="placeRot">Rotate</button><button class="btn btn-ember" id="placeOk">Place here</button><button class="btn" id="placeCancel">Cancel</button></div>
+
+<!-- Dialogue -->
+<div class="hud parch" id="dialog" hidden><div class="who" id="dlgWho"></div><div class="line" id="dlgLine"></div><div class="choices" id="dlgChoices"></div><div class="more" id="dlgMore">Tap to continue</div></div>
+
+<!-- Duel -->
+<div class="hud glass" id="foe" hidden><div class="top"><span class="rank" id="foeRank"></span><span id="foeName"></span><span class="tags" id="foeTags"></span></div><div class="bar" id="foeBar"><i></i></div><div class="pips" id="foePips"></div></div>
+<div class="hud" id="allies" hidden></div>
+<div class="hud glass" id="timer" hidden>30</div>
+<div class="hud parch" id="hand" hidden>
+  <div class="head"><h3 id="roundLbl">Round 1</h3><span id="handHint"></span><button class="btn-line" id="btnPass">Pass</button><button class="btn-line" id="btnFlee">Flee</button></div>
+  <div id="cards"></div>
+</div>
+<div class="hud parch" id="banner" hidden></div>
+
+<!-- Overlays -->
+<div class="overlay" id="bookWin" hidden>
+  <div class="book parch">
+    <header><h2>Your Book</h2><nav id="bookTabs"></nav><button class="close" id="bookClose" aria-label="Close the Book">×</button></header>
+    <div class="pages" id="bookPages"></div>
+  </div>
+</div>
+<div class="overlay" id="shopWin" hidden><div class="shopwin parch" id="shopBody"></div></div>
+
+<!-- Login / create -->
+<div class="screen" id="authScreen" hidden>
+  <div style="display:grid;justify-items:center;width:100%">
+    <h1>Keystone Realms</h1>
+    <div class="sub">The Hollow Vale · an online world of Books and summons</div>
+    <form class="panel parch" id="authForm" autocomplete="on">
+      <div class="tabs"><button type="button" id="tabLogin" class="on">Log in</button><button type="button" id="tabRegister">New account</button></div>
+      <label class="field">Username<input id="authUser" name="username" autocomplete="username" maxlength="16" required></label>
+      <label class="field">Password<input id="authPass" name="password" type="password" autocomplete="current-password" maxlength="100" required></label>
+      <div class="err" id="authErr"></div>
+      <button class="btn-ink" style="width:100%" id="authSubmit" type="submit">Log in</button>
     </form>
   </div>
+</div>
+<div class="screen" id="createScreen" hidden>
+  <form class="panel wide parch" id="createForm">
+    <h2 style="font:28px var(--display);margin:0 0 4px">Create your wizard</h2>
+    <p style="font:italic 16px var(--book);color:var(--ink-soft);margin:0 0 12px">Your character is saved to your account. Level up, collect spells and summons, and come back any time.</p>
+    <label class="field">Wizard name<input id="cName" maxlength="16" placeholder="e.g. Rowan Ashby" required></label>
+    <div class="field">School of magic</div>
+    <div class="schools" id="cSchools"></div>
+    <div class="field">Robe colour</div>
+    <div class="swatches" id="cRobe" style="margin-bottom:12px"></div>
+    <div class="field">Hat</div>
+    <div class="row" id="cHat" style="margin-bottom:6px"></div>
+    <div class="err" id="createErr"></div>
+    <button class="btn-ink" style="width:100%" type="submit">Enter the Hollow Vale</button>
+  </form>
+</div>
+<div id="loading">Opening the Book…</div>
+<div id="floaters"></div>
+<div id="fade"></div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="/client.js"></script>
-  <script>
-  'use strict';
-  // Server coordinates are 0..4000 on a flat map. 3D world = server units / 10 (so 400 x 400 metres).
-  const SCALE = 0.1;
-  const RUN_SPEED = 90;          // server units per second (server allows 600)
-  const $ = (id) => document.getElementById(id);
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://keystone-server-o2ez.onrender.com/socket.io/socket.io.js"></script>
+<script src="https://keystone-server-o2ez.onrender.com/world.js"></script>
+<script>
+'use strict';
+/* ============================================================================
+ * Keystone Realms — game page.
+ * Part 1: renderer, the vale, town, landmarks, characters, cosmetics, monsters, furniture, effects.
+ * ========================================================================== */
+if (!window.World || !window.io || !window.THREE) {
+  const msg = !window.THREE ? 'Could not load the 3D engine. Check your internet connection and reload.'
+    : 'The game server is out of date or asleep. Upload server.js, world.js, index.html and package.json to GitHub, redeploy, then reload.';
+  document.getElementById('loading').textContent = msg;
+  document.getElementById('loading').style.cssText += ';padding:24px;text-align:center;font-size:18px;line-height:1.4';
+  throw new Error(msg);
+}
+const W = window.World;
+const $ = (id) => document.getElementById(id);
+const clamp = W.clamp, lerp = W.lerp;
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
 
-  // ------------------------------------------------------------------ renderer + scene
-  const canvas = $('scene');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.outputEncoding = THREE.sRGBEncoding;
+// ============================================================================ renderer
+const canvas = $('world');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !IS_TOUCH || devicePixelRatio < 2, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_TOUCH ? 1.5 : 1.75));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-  const scene = new THREE.Scene();
-  const SKY = new THREE.Color('#2b2160');
-  scene.background = SKY;
-  scene.fog = new THREE.Fog(SKY, 40, 150);
+const scene = new THREE.Scene();
+const FOG_DUSK = new THREE.Color('#9a8fb0');
+const FOG_HOUSE = new THREE.Color('#2a2232');
+scene.fog = new THREE.Fog(FOG_DUSK.clone(), 55, 240);
+scene.background = FOG_DUSK.clone();
+const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 1200);
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+resize();
 
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
-  function resize() {
-    const w = window.innerWidth, h = window.innerHeight;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+const worldGroup = new THREE.Group();
+const houseGroup = new THREE.Group();
+scene.add(worldGroup, houseGroup);
+houseGroup.visible = false;
+
+const sky = (() => {
+  const geo = new THREE.SphereGeometry(600, 32, 18);
+  const top = new THREE.Color('#1b2352'), mid = new THREE.Color('#6b5c92'), hor = new THREE.Color('#eba67f'), low = new THREE.Color('#9a8fb0');
+  const p = geo.attributes.position, cols = [];
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i) / 600;
+    let c;
+    if (y > 0.22) c = mid.clone().lerp(top, (y - 0.22) / 0.78);
+    else if (y > 0) c = hor.clone().lerp(mid, y / 0.22);
+    else c = low.clone().lerp(hor, clamp(1 + y * 6, 0, 1));
+    cols.push(c.r, c.g, c.b);
   }
-  addEventListener('resize', resize);
-  resize();
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  m.renderOrder = -1;
+  worldGroup.add(m);
+  return m;
+})();
+const sunDir = new THREE.Vector3(-0.7, 0.26, -0.45).normalize();
+const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(26, 32), new THREE.MeshBasicMaterial({ color: '#ffd9a8', fog: false, transparent: true, opacity: 0.9 }));
+worldGroup.add(sunDisc);
+const hemi = new THREE.HemisphereLight('#aab8ff', '#3d3222', 0.75);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight('#ffc694', 1.7);
+sun.castShadow = true;
+sun.shadow.mapSize.set(IS_TOUCH ? 1024 : 2048, IS_TOUCH ? 1024 : 2048);
+Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 220 });
+sun.shadow.bias = -0.0008;
+scene.add(sun, sun.target);
 
-  scene.add(new THREE.HemisphereLight('#b9a8ff', '#1d3b2a', 0.9));
-  const moon = new THREE.DirectionalLight('#dcd4ff', 0.8);
-  moon.position.set(-60, 100, -40);
-  scene.add(moon);
+// ============================================================================ materials
+const matCache = {};
+function std(color, opts = {}) {
+  const key = color + JSON.stringify(opts);
+  if (matCache[key]) return matCache[key];
+  return (matCache[key] = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.85, metalness: 0, flatShading: true }, opts)));
+}
+function glow(color, intensity = 1.4) { return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, roughness: 0.4 }); }
+function mesh(geo, mat, shadow = true) { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; return m; }
+function add(parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const m = mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); parent.add(m); return m; }
+function onGround(obj, x, z, yOff = 0) { obj.position.set(x, W.heightAt(x, z) + yOff, z); return obj; }
 
-  // ------------------------------------------------------------------ the world (seeded, so every player sees the same layout)
-  let seed = 7;
-  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  const WORLD = 400;     // metres
-  const CENTER = WORLD / 2;
+let seed = 1337;
+const srand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+function freeSpot(x, z, o = {}) {
+  const h = W.heightAt(x, z);
+  if (Math.hypot(x, z) > W.RIM - 6) return false;
+  if (h < W.WATER_Y + 0.4 || h > (o.maxH ?? 16)) return false;
+  if (W.pathDist(x, z) < (o.path ?? 3.2)) return false;
+  for (const f of W.FLATS) if (Math.hypot(x - f.x, z - f.z) < f.r + (o.pad ?? 2)) return false;
+  if (Math.hypot(x - W.PLACES.sleeper.x, z - W.PLACES.sleeper.z) < 16) return false;
+  return true;
+}
 
-  // Ground with soft color variation
-  const groundGeo = new THREE.PlaneGeometry(WORLD + 200, WORLD + 200, 60, 60);
-  groundGeo.rotateX(-Math.PI / 2);
-  const gColors = [];
-  const gBase = new THREE.Color('#2f5a3a'), gAlt = new THREE.Color('#3d6b45'), gPath = new THREE.Color('#6b5a7a');
-  const pos = groundGeo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i);
-    const d = Math.hypot(x, z);
-    const c = gBase.clone().lerp(gAlt, (Math.sin(x * 0.08) + Math.cos(z * 0.07)) * 0.25 + 0.5);
-    if (d > 14 && d < 19) c.lerp(gPath, 0.7);        // ring path around the plaza
-    if (d <= 14) c.copy(new THREE.Color('#4a4366'));  // stone plaza
-    gColors.push(c.r, c.g, c.b);
+// ============================================================================ terrain + water + nature
+(() => {
+  const SIZE = 330, SEG = IS_TOUCH ? 130 : 165;
+  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+  geo.rotateX(-Math.PI / 2);
+  const p = geo.attributes.position, cols = [];
+  const grassA = new THREE.Color('#4f7a3c'), grassB = new THREE.Color('#6d8b3e'), grassC = new THREE.Color('#8a8a46');
+  const dirt = new THREE.Color('#8b7352'), mud = new THREE.Color('#4a4636'), rock = new THREE.Color('#6f6b78'), snow = new THREE.Color('#d9d6e6'), stone = new THREE.Color('#77707a'), plaza = new THREE.Color('#9a8a72');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), h = W.heightAt(x, z);
+    p.setY(i, h);
+    const slope = Math.abs(W.heightAt(x + 1, z) - h) + Math.abs(W.heightAt(x, z + 1) - h);
+    const n = W.fbm(x * 0.05, z * 0.05);
+    const c = grassA.clone().lerp(grassB, n);
+    if (n > 0.62) c.lerp(grassC, (n - 0.62) * 2);
+    if (h < W.WATER_Y + 0.6) c.lerp(mud, W.smooth(W.WATER_Y + 0.6, W.WATER_Y - 0.6, h));
+    const pd = W.pathDist(x, z);
+    if (pd < 3) c.lerp(dirt, 1 - W.smooth(1.4, 3, pd));
+    const dt = Math.hypot(x - W.PLACES.town.x, z - W.PLACES.town.z);
+    if (dt < 12) c.lerp(plaza, (1 - dt / 12) * 0.85);
+    for (let k = 1; k < W.FLATS.length; k++) { const f = W.FLATS[k], d = Math.hypot(x - f.x, z - f.z); if (d < f.r * 0.7) c.lerp(stone, (1 - d / (f.r * 0.7)) * 0.8); }
+    if (slope > 1.4 || h > 14) c.lerp(rock, clamp(Math.max((slope - 1.4) * 0.8, (h - 14) / 6), 0, 1));
+    if (h > 27) c.lerp(snow, clamp((h - 27) / 5, 0, 1));
+    cols.push(c.r, c.g, c.b);
   }
-  groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(gColors, 3));
-  const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  ground.position.set(CENTER, 0, CENTER);
-  scene.add(ground);
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  m.receiveShadow = true;
+  worldGroup.add(m);
 
-  // The Keystone: floating crystal on a pedestal, ringed by pillars
-  const keystone = new THREE.Group();
-  keystone.position.set(CENTER, 0, CENTER);
-  scene.add(keystone);
-  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.8, 1.2, 8), new THREE.MeshLambertMaterial({ color: '#5d5580' }));
-  pedestal.position.y = 0.6;
-  keystone.add(pedestal);
-  const crystal = new THREE.Mesh(
-    new THREE.OctahedronGeometry(1.6, 0),
-    new THREE.MeshLambertMaterial({ color: '#7fe8ff', emissive: '#3aa7c9', emissiveIntensity: 0.9 })
-  );
-  crystal.position.y = 4;
-  crystal.scale.y = 1.6;
-  keystone.add(crystal);
-  const crystalLight = new THREE.PointLight('#7fe8ff', 1.4, 40, 2);
-  crystalLight.position.y = 4;
-  keystone.add(crystalLight);
-  const pillarMat = new THREE.MeshLambertMaterial({ color: '#6e6694' });
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(1, 6, 1), pillarMat);
-    pillar.position.set(Math.cos(a) * 12, 3, Math.sin(a) * 12);
-    keystone.add(pillar);
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), new THREE.MeshBasicMaterial({ color: '#b9a8ff' }));
-    orb.position.set(Math.cos(a) * 12, 6.6, Math.sin(a) * 12);
-    keystone.add(orb);
-  }
+  const water = new THREE.Mesh(new THREE.CircleGeometry(W.LAKE.r * 1.25, 48), new THREE.MeshStandardMaterial({ color: '#3d6f8c', roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.86 }));
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(W.LAKE.x, W.WATER_Y, W.LAKE.z);
+  worldGroup.add(water);
 
-  // Trees and rocks as instanced meshes (cheap on phones)
   const dummy = new THREE.Object3D();
-  function scatter(count, minDist, place) {
-    let placed = 0, guard = 0;
-    while (placed < count && guard++ < count * 20) {
-      const x = rand() * WORLD, z = rand() * WORLD;
-      if (Math.hypot(x - CENTER, z - CENTER) < minDist) continue;
-      place(placed++, x, z);
+  function scatter(geoM, mat, count, test, place, colorFn) {
+    const im = new THREE.InstancedMesh(geoM, mat, count);
+    let n = 0, guard = 0;
+    while (n < count && guard++ < count * 40) {
+      const x = (srand() - 0.5) * 2 * W.RIM, z = (srand() - 0.5) * 2 * W.RIM;
+      if (!test(x, z)) continue;
+      place(dummy, x, z, n);
+      dummy.updateMatrix();
+      im.setMatrixAt(n, dummy.matrix);
+      if (colorFn) im.setColorAt(n, colorFn(n));
+      n++;
     }
-    return placed;
+    im.count = n; im.castShadow = true;
+    worldGroup.add(im);
+    return im;
   }
-  const TREES = 420;
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.4, 2.4, 6), new THREE.MeshLambertMaterial({ color: '#4a3326' }), TREES);
-  const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(1.8, 5, 7), new THREE.MeshLambertMaterial({ color: '#1f4a3a' }), TREES);
-  scatter(TREES, 30, (i, x, z) => {
-    const s = 0.8 + rand() * 0.9;
-    dummy.position.set(x, 1.2 * s, z); dummy.rotation.set(0, rand() * 6, 0); dummy.scale.setScalar(s); dummy.updateMatrix();
-    trunks.setMatrixAt(i, dummy.matrix);
-    dummy.position.y = (2.4 + 2.2) * s; dummy.updateMatrix();
-    leaves.setMatrixAt(i, dummy.matrix);
+  const pines = [];
+  scatter(new THREE.CylinderGeometry(0.22, 0.34, 2.2, 6), std('#4b3424'), 340,
+    (x, z) => freeSpot(x, z, { maxH: 22 }) && W.fbm(x * 0.02 + 40, z * 0.02) > 0.45,
+    (d, x, z) => { const s = 0.8 + srand() * 0.9, y = W.heightAt(x, z); d.position.set(x, y + 1.1 * s, z); d.rotation.set(0, srand() * 6, 0); d.scale.setScalar(s); pines.push({ x, y, z, s, r: d.rotation.y }); });
+  const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(1.7, 4.2, 7), std('#ffffff'), pines.length * 2);
+  pines.forEach((t, i) => {
+    const c = new THREE.Color('#26493a').offsetHSL(srand() * 0.04 - 0.02, 0, srand() * 0.08 - 0.04);
+    dummy.position.set(t.x, t.y + 3.4 * t.s, t.z); dummy.rotation.set(0, t.r, 0); dummy.scale.setScalar(t.s); dummy.updateMatrix(); crown.setMatrixAt(i * 2, dummy.matrix); crown.setColorAt(i * 2, c);
+    dummy.position.y = t.y + 5 * t.s; dummy.scale.setScalar(t.s * 0.72); dummy.updateMatrix(); crown.setMatrixAt(i * 2 + 1, dummy.matrix); crown.setColorAt(i * 2 + 1, c);
   });
-  scene.add(trunks, leaves);
+  crown.castShadow = true; worldGroup.add(crown);
 
-  const ROCKS = 160;
-  const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: '#6b6585' }), ROCKS);
-  scatter(ROCKS, 22, (i, x, z) => {
-    const s = 0.4 + rand() * 1.3;
-    dummy.position.set(x, s * 0.4, z); dummy.rotation.set(rand() * 3, rand() * 3, rand() * 3); dummy.scale.set(s, s * 0.7, s); dummy.updateMatrix();
-    rocks.setMatrixAt(i, dummy.matrix);
+  const autumn = ['#c98a3a', '#b5562f', '#d8b04a', '#8f6a3a', '#a3a04a'].map((c) => new THREE.Color(c));
+  const broad = [];
+  scatter(new THREE.CylinderGeometry(0.18, 0.3, 2.6, 6), std('#5a4030'), 130,
+    (x, z) => freeSpot(x, z, { maxH: 12 }) && W.fbm(x * 0.02 + 40, z * 0.02) < 0.5 && srand() < 0.35,
+    (d, x, z) => { const s = 0.8 + srand() * 0.6, y = W.heightAt(x, z); d.position.set(x, y + 1.3 * s, z); d.rotation.set(0, srand() * 6, 0); d.scale.setScalar(s); broad.push({ x, y, z, s }); });
+  const leaves = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.8, 0), std('#ffffff'), broad.length);
+  broad.forEach((t, i) => { dummy.position.set(t.x, t.y + 3.4 * t.s, t.z); dummy.rotation.set(0, i, 0); dummy.scale.set(t.s, t.s * 0.85, t.s); dummy.updateMatrix(); leaves.setMatrixAt(i, dummy.matrix); leaves.setColorAt(i, autumn[i % autumn.length]); });
+  leaves.castShadow = true; worldGroup.add(leaves);
+
+  scatter(new THREE.DodecahedronGeometry(1, 0), std('#7a7484'), 170, (x, z) => freeSpot(x, z, { maxH: 30, path: 2.5 }),
+    (d, x, z) => { const s = 0.35 + Math.pow(srand(), 2) * 2.2; d.position.set(x, W.heightAt(x, z) + s * 0.25, z); d.rotation.set(srand() * 3, srand() * 3, srand() * 3); d.scale.set(s, s * 0.7, s); });
+  const gc = ['#6f9a45', '#8aa64a', '#a7a85a', '#5d8a3c'].map((c) => new THREE.Color(c));
+  const grass = scatter(new THREE.ConeGeometry(0.09, 0.75, 3).translate(0, 0.37, 0), new THREE.MeshLambertMaterial({ color: '#ffffff' }), IS_TOUCH ? 2600 : 4200,
+    (x, z) => Math.hypot(x, z) < W.RIM - 10 && freeSpot(x, z, { maxH: 11, path: 2.2, pad: -4 }),
+    (d, x, z) => { d.position.set(x, W.heightAt(x, z) - 0.05, z); d.rotation.set((srand() - 0.5) * 0.4, srand() * 6, (srand() - 0.5) * 0.4); d.scale.set(1, 0.6 + srand() * 0.9, 1); },
+    (i) => gc[i % gc.length]);
+  grass.castShadow = false;
+})();
+
+// Fireflies drift around the camera target
+const fireflies = (() => {
+  const N = 140, pos = new Float32Array(N * 3), base = [];
+  for (let i = 0; i < N; i++) base.push({ x: (srand() - 0.5) * 60, z: (srand() - 0.5) * 60, y: 0.6 + srand() * 2.5, p: srand() * 6 });
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#ffe9a0', size: 0.16, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  pts.frustumCulled = false;
+  worldGroup.add(pts);
+  return { pts, base, pos };
+})();
+
+// ============================================================================ labels
+function makeLabel(text, color = '#ffffff', sub = '') {
+  const c = document.createElement('canvas'), ctx = c.getContext('2d');
+  const f1 = '600 40px Alegreya Sans, system-ui, sans-serif', f2 = '500 26px Alegreya Sans, system-ui, sans-serif';
+  ctx.font = f1; const w1 = ctx.measureText(text).width;
+  ctx.font = f2; const w2 = sub ? ctx.measureText(sub).width : 0;
+  const w = Math.min(Math.ceil(Math.max(w1, w2)) + 40, 1024), h = sub ? 92 : 60;
+  c.width = w; c.height = h;
+  ctx.font = f1; ctx.textAlign = 'center';
+  ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(10,6,24,.85)'; ctx.strokeText(text, w / 2, 44); ctx.fillStyle = color; ctx.fillText(text, w / 2, 44);
+  if (sub) { ctx.font = f2; ctx.lineWidth = 6; ctx.strokeText(sub, w / 2, 80); ctx.fillStyle = '#d9dcef'; ctx.fillText(sub, w / 2, 80); }
+  const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
+  const k = 0.012; s.scale.set(w * k, h * k, 1);
+  return s;
+}
+function disposeTree(obj) {
+  obj.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material && !Object.values(matCache).includes(o.material)) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
   });
-  scene.add(rocks);
+}
 
-  // Glowing mushrooms for a bit of magic
-  const SHROOMS = 90;
-  const shrooms = new THREE.InstancedMesh(new THREE.SphereGeometry(0.35, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#5ce1e6' }), SHROOMS);
-  scatter(SHROOMS, 20, (i, x, z) => {
-    dummy.position.set(x, 0.05, z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(0.6 + rand()); dummy.updateMatrix();
-    shrooms.setMatrixAt(i, dummy.matrix);
-  });
-  scene.add(shrooms);
+// ============================================================================ wizards + cosmetics
+const COS = W.COSMETICS;
+const styleOf = (look, slot) => (COS[look[slot]] ? COS[look[slot]].style : 'none');
 
-  // Stars
-  const starGeo = new THREE.BufferGeometry();
-  const starPos = [];
-  for (let i = 0; i < 600; i++) {
-    const a = rand() * Math.PI * 2, e = 0.15 + rand() * 1.3, r = 300;
-    starPos.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r);
+function buildMount(style) {
+  const g = new THREE.Group();
+  const col = style === 'horse' ? '#6a6470' : style === 'stag' ? '#8a6a44' : '#4c6b8f';
+  const m = std(col), dark = std(style === 'wolf' ? '#2a3a52' : '#3a2e26');
+  add(g, new THREE.SphereGeometry(0.6, 12, 10), m, 0, 1.25, 0).scale.set(0.8, 0.75, 1.6);
+  const neck = new THREE.Group(); neck.position.set(0, 1.5, 0.85); g.add(neck);
+  add(neck, new THREE.CylinderGeometry(0.2, 0.28, 0.9, 8), m, 0, 0.3, 0.1, 0.6);
+  const head = add(neck, new THREE.BoxGeometry(0.32, 0.34, 0.7), m, 0, 0.7, 0.42, 0.2);
+  if (style === 'stag') for (const sx of [-1, 1]) { add(head, new THREE.CylinderGeometry(0.03, 0.04, 0.7, 5), std('#e8e2c8'), 0.12 * sx, 0.45, -0.15, -0.3, 0, -0.5 * sx); add(head, new THREE.CylinderGeometry(0.025, 0.03, 0.35, 5), std('#e8e2c8'), 0.3 * sx, 0.6, -0.05, 0.3, 0, -1 * sx); }
+  else for (const sx of [-1, 1]) add(head, new THREE.ConeGeometry(0.07, 0.22, 5), dark, 0.1 * sx, 0.25, -0.2);
+  if (style === 'wolf') for (let i = 0; i < 5; i++) add(g, new THREE.ConeGeometry(0.06, 0.35, 5), glow('#7fe3ff', 1.2), 0, 1.75, 0.7 - i * 0.25, -0.6);
+  const legs = [];
+  for (const [x, z] of [[-0.28, 0.65], [0.28, 0.65], [-0.28, -0.65], [0.28, -0.65]]) {
+    const hip = new THREE.Group(); hip.position.set(x, 1.1, z); g.add(hip);
+    add(hip, new THREE.CylinderGeometry(0.08, 0.06, 1.1, 6), dark, 0, -0.55, 0);
+    legs.push(hip);
   }
-  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#ffffff', size: 1.2, fog: false }));
-  scene.add(stars);
+  const tail = add(g, new THREE.ConeGeometry(0.12, 0.7, 6), dark, 0, 1.3, -1.05, -2.4);
+  add(g, new THREE.BoxGeometry(0.7, 0.12, 0.8), std('#6b2a2a'), 0, 1.72, -0.05); // saddle
+  g.userData = { legs, tail };
+  return g;
+}
 
-  // ------------------------------------------------------------------ wizards
-  function makeLabel(text, opts = {}) {
-    const c = document.createElement('canvas');
-    const ctx = c.getContext('2d');
-    const font = `${opts.bold ? 600 : 500} 40px system-ui, sans-serif`;
-    ctx.font = font;
-    const w = Math.min(Math.ceil(ctx.measureText(text).width) + 40, 1024);
-    c.width = w; c.height = 64;
-    ctx.font = font;
-    if (opts.bubble) {
-      ctx.fillStyle = 'rgba(255,255,255,.92)';
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(2, 2, w - 4, 60, 22); else ctx.rect(2, 2, w - 4, 60);
-      ctx.fill();
-      ctx.fillStyle = '#1b1530';
-    } else {
-      ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(10,6,24,.8)';
-      ctx.strokeText(text, 20, 46);
-      ctx.fillStyle = opts.color || '#fff';
-    }
-    ctx.fillText(text, 20, 46);
-    const tex = new THREE.CanvasTexture(c);
-    tex.encoding = THREE.sRGBEncoding;
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
-    const h = opts.bubble ? 0.75 : 0.6;
-    sprite.scale.set(h * (w / 64), h, 1);
-    return sprite;
+function buildPet(style) {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  if (style === 'owl') {
+    add(body, new THREE.SphereGeometry(0.22, 10, 8), std('#ecebf2'), 0, 0.3, 0).scale.set(1, 1.2, 1);
+    for (const sx of [-1, 1]) { add(body, new THREE.SphereGeometry(0.06, 8, 6), glow('#f5d76e', 1), 0.08 * sx, 0.42, 0.18); add(body, new THREE.SphereGeometry(0.12, 8, 6), std('#d8d6e0'), 0.2 * sx, 0.3, -0.02).scale.set(0.4, 1, 1); }
+    add(body, new THREE.ConeGeometry(0.03, 0.08, 4), std('#c98a3a'), 0, 0.36, 0.22, Math.PI / 2);
+  } else if (style === 'puff') {
+    add(body, new THREE.SphereGeometry(0.25, 12, 10), std('#7fc25a'), 0, 0.25, 0);
+    for (const sx of [-1, 1]) add(body, new THREE.SphereGeometry(0.04, 6, 5), new THREE.MeshBasicMaterial({ color: '#1d1a12' }), 0.08 * sx, 0.3, 0.22);
+    add(body, new THREE.SphereGeometry(0.08, 8, 6), std('#b7e07a'), 0, 0.52, 0).scale.set(1, 0.4, 0.6);
+  } else if (style === 'wisp') {
+    add(body, new THREE.IcosahedronGeometry(0.18, 1), glow('#c9b6ff', 2.2), 0, 0.9, 0);
+    add(body, new THREE.TorusGeometry(0.28, 0.015, 6, 24), glow('#e6dcff', 2), 0, 0.9, 0, Math.PI / 2.4);
+  } else {
+    const k = buildMonster('emberkit'); k.scale.setScalar(0.45); body.add(k);
+  }
+  g.userData = { body, style };
+  return g;
+}
+
+/** A wizard dressed in a look: { hat, robe, staff, back, pet, mount, robeColor, trimColor, hatColor } */
+function buildAvatar(look, school) {
+  const root = new THREE.Group(), rider = new THREE.Group(), body = new THREE.Group();
+  root.add(rider); rider.add(body);
+  const robe = look.robeColor || '#2c3f73', trim = look.trimColor || '#e6c35c', hatC = look.hatColor || '#2c3f73';
+  const rs = styleOf(look, 'robe');
+  const robeLen = rs === 'long' ? 1.7 : 1.55;
+  add(body, new THREE.CylinderGeometry(0.32, rs === 'long' ? 0.7 : 0.62, robeLen, 10), std(robe), 0, robeLen / 2, 0);
+  add(body, new THREE.TorusGeometry(0.36, 0.06, 6, 14), std(trim), 0, 1.15, 0, Math.PI / 2);
+  add(body, new THREE.CylinderGeometry(0.33, 0.33, 0.06, 12), std(trim), 0, 0.06, 0);
+  if (rs === 'mantle') for (const sx of [-1, 1]) add(body, new THREE.SphereGeometry(0.22, 10, 8), std(trim), 0.32 * sx, 1.45, 0).scale.set(1, 0.6, 1);
+  if (rs === 'scale') for (let i = 0; i < 8; i++) add(body, new THREE.ConeGeometry(0.08, 0.2, 4), glow('#63e4d4', 0.8), Math.cos(i) * 0.45, 0.5 + (i % 3) * 0.25, Math.sin(i) * 0.45, Math.PI);
+  add(body, new THREE.SphereGeometry(0.27, 12, 10), std('#e2b98f'), 0, 1.82, 0);
+  for (const sx of [-1, 1]) add(body, new THREE.SphereGeometry(0.035, 6, 5), new THREE.MeshBasicMaterial({ color: '#1d1a12' }), 0.09 * sx, 1.86, 0.24);
+  const armL = add(body, new THREE.CylinderGeometry(0.09, 0.13, 0.75, 6), std(robe), -0.42, 1.2, 0.05, 0, 0, 0.35);
+  const armR = add(body, new THREE.CylinderGeometry(0.09, 0.13, 0.75, 6), std(robe), 0.42, 1.2, 0.05, 0, 0, -0.35);
+
+  const hs = styleOf(look, 'hat');
+  if (hs === 'pointed') { add(body, new THREE.CylinderGeometry(0.56, 0.56, 0.05, 16), std(hatC), 0, 2.04, 0); add(body, new THREE.ConeGeometry(0.33, 1.05, 12), std(hatC), 0, 2.58, -0.06, -0.18); }
+  if (hs === 'wide') { add(body, new THREE.CylinderGeometry(0.85, 0.85, 0.05, 18), std(hatC), 0, 2.04, 0); add(body, new THREE.ConeGeometry(0.34, 0.6, 12), std(hatC), 0, 2.35, 0); add(body, new THREE.TorusGeometry(0.32, 0.04, 6, 16), std(trim), 0, 2.1, 0, Math.PI / 2); }
+  if (hs === 'hood' || hs === 'inkhood') {
+    const hc = hs === 'inkhood' ? '#141019' : hatC;
+    const hood = add(body, new THREE.SphereGeometry(0.34, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), std(hc), 0, 1.86, -0.04, -0.25);
+    hood.scale.set(1, 1.2, 1);
+    if (hs === 'inkhood') add(body, new THREE.TorusGeometry(0.3, 0.025, 6, 20), glow('#e2486a', 1.6), 0, 1.95, 0.02, Math.PI / 2.3);
+  }
+  if (hs === 'crown') { add(body, new THREE.TorusGeometry(0.27, 0.04, 6, 20), glow('#f5d76e', 0.6), 0, 2.05, 0, Math.PI / 2); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; add(body, new THREE.OctahedronGeometry(0.06, 0), glow(i % 2 ? '#93b8ff' : '#ff8fb5', 1.6), Math.cos(a) * 0.27, 2.12, Math.sin(a) * 0.27); } }
+  if (hs === 'horned') { add(body, new THREE.SphereGeometry(0.3, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), std(hatC), 0, 1.92, 0); for (const sx of [-1, 1]) add(body, new THREE.ConeGeometry(0.07, 0.5, 6), std('#e8e2c8'), 0.28 * sx, 2.18, 0, 0, 0, -0.7 * sx); }
+  if (hs === 'moss') { add(body, new THREE.SphereGeometry(0.32, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), std('#6aa64a'), 0, 1.92, 0); for (const sx of [-1, 1]) add(body, new THREE.SphereGeometry(0.14, 8, 5), std('#9fd65a'), 0.1 * sx, 2.25, 0, 0, 0, 0.5 * sx).scale.set(1, 0.3, 0.55); }
+
+  const ss = styleOf(look, 'staff');
+  const gemC = W.SCHOOLS[school] ? W.SCHOOLS[school].color : '#93b8ff';
+  if (ss !== 'none') {
+    const wood = ss === 'bone' ? '#e8e2c8' : ss === 'crystal' ? '#6a7a8a' : ss === 'ember' ? '#3a2a22' : '#5c3f28';
+    add(body, new THREE.CylinderGeometry(0.04, 0.05, 2.1, 6), std(wood), 0.62, 1.05, 0.12);
+    if (ss === 'crystal') add(body, new THREE.OctahedronGeometry(0.22, 0), glow('#aee8ff', 1.8), 0.62, 2.3, 0.12).scale.set(1, 1.6, 1);
+    else if (ss === 'ember') add(body, new THREE.ConeGeometry(0.14, 0.42, 7), glow('#ff8a3a', 2.4), 0.62, 2.3, 0.12);
+    else if (ss === 'bone') add(body, new THREE.SphereGeometry(0.15, 8, 6), std('#e8e2c8'), 0.62, 2.22, 0.12);
+    else add(body, new THREE.OctahedronGeometry(0.13, 0), glow(gemC, 1.6), 0.62, 2.18, 0.12);
   }
 
-  function makeWizard(color, name, isSelf) {
-    const g = new THREE.Group();
-    const body = new THREE.Group();
-    g.add(body);
-    const robeMat = new THREE.MeshLambertMaterial({ color });
-    const robe = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.7, 10, 1, true), robeMat);
-    robe.position.y = 0.85;
-    const robeBottom = new THREE.Mesh(new THREE.CircleGeometry(0.7, 10), robeMat);
-    robeBottom.rotation.x = Math.PI / 2; robeBottom.position.y = 0.02;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), new THREE.MeshLambertMaterial({ color: '#f1d3b3' }));
-    head.position.y = 1.95;
-    const beard = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 8), new THREE.MeshLambertMaterial({ color: '#e8e4f0' }));
-    beard.position.set(0, 1.62, 0.2); beard.rotation.x = Math.PI;
-    const hatColor = new THREE.Color(color).multiplyScalar(0.6);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 14), new THREE.MeshLambertMaterial({ color: hatColor }));
-    brim.position.y = 2.2;
-    const hat = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.1, 12), new THREE.MeshLambertMaterial({ color: hatColor }));
-    hat.position.set(0, 2.75, -0.05); hat.rotation.x = -0.2;
-    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), new THREE.MeshLambertMaterial({ color: '#6b4a2e' }));
-    staff.position.set(0.6, 1.1, 0.15);
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), new THREE.MeshBasicMaterial({ color: '#7fe8ff' }));
-    gem.position.set(0.6, 2.28, 0.15);
-    body.add(robe, robeBottom, head, beard, brim, hat, staff, gem);
+  const bs = styleOf(look, 'back');
+  let wings = null, orbit = null, cape = null;
+  if (bs === 'cape') { cape = add(body, new THREE.PlaneGeometry(0.9, 1.5), new THREE.MeshStandardMaterial({ color: trim, side: THREE.DoubleSide, roughness: 0.9 }), 0, 0.95, -0.42, 0.12); }
+  if (bs === 'wings') { wings = []; for (const sx of [-1, 1]) { const w = new THREE.Group(); w.position.set(0.12 * sx, 1.45, -0.3); body.add(w); const pl = mesh(new THREE.PlaneGeometry(1.2, 0.9), new THREE.MeshStandardMaterial({ color: '#d9f3ff', emissive: '#7fd3ff', emissiveIntensity: 0.6, transparent: true, opacity: 0.55, side: THREE.DoubleSide }), false); pl.position.x = 0.6 * sx; w.add(pl); wings.push(w); } }
+  if (bs === 'book') { orbit = new THREE.Group(); orbit.position.y = 1.4; body.add(orbit); add(orbit, new THREE.BoxGeometry(0.36, 0.08, 0.46), glow('#e8823a', 0.9), 0.85, 0, 0); }
 
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.8, 16), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.25, depthWrite: false }));
-    shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.03;
-    g.add(shadow);
+  const ms = styleOf(look, 'mount');
+  let mount = null;
+  if (ms !== 'none') { mount = buildMount(ms); root.add(mount); }
 
-    const label = makeLabel(name, { bold: isSelf, color: isSelf ? '#ffe9a8' : '#ffffff' });
-    label.position.y = 3.6;
-    g.add(label);
-    g.userData = { body, label, bubble: null, bubbleUntil: 0, phase: Math.random() * 6 };
+  root.userData = { body, rider, armL, armR, wings, orbit, cape, mount, phase: Math.random() * 6, walk: 0, mounted: false };
+  root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return root;
+}
+function animAvatar(av, t, moving, mounted) {
+  const u = av.userData;
+  u.walk = lerp(u.walk, moving ? 1 : 0, 0.15);
+  const ride = !!(u.mount && mounted);
+  if (u.mount) u.mount.visible = ride;
+  u.rider.position.y = ride ? 1.25 : 0;
+  if (ride) {
+    u.body.position.y = Math.abs(Math.sin(t * 7)) * 0.12 * u.walk;
+    u.mount.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 10 + (i % 2 ? Math.PI : 0) + (i > 1 ? 1.2 : 0)) * 0.7 * u.walk; });
+    u.mount.userData.tail.rotation.z = Math.sin(t * 4) * 0.2;
+    u.armL.rotation.x = u.armR.rotation.x = 0;
+  } else {
+    u.body.position.y = Math.abs(Math.sin(t * 9)) * 0.1 * u.walk + Math.sin(t * 1.6 + u.phase) * 0.015;
+    u.armL.rotation.x = Math.sin(t * 9) * 0.6 * u.walk;
+    u.armR.rotation.x = -Math.sin(t * 9) * 0.6 * u.walk;
+  }
+  if (u.wings) u.wings.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.4 + Math.sin(t * 3 + u.phase) * 0.25); });
+  if (u.orbit) u.orbit.rotation.y = t * 1.4;
+  if (u.cape) u.cape.rotation.x = 0.12 + u.walk * 0.35 + Math.sin(t * 5) * 0.04 * u.walk;
+}
+
+// ============================================================================ monsters
+function quadruped(o) {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const bm = std(o.body), lm = std(o.belly);
+  add(body, new THREE.SphereGeometry(0.5, 12, 10), bm, 0, 0.78, 0).scale.set(0.85, 0.72, 1.25);
+  const head = new THREE.Group(); head.position.set(0, 1.14, 0.62); body.add(head);
+  head.add(mesh(new THREE.SphereGeometry(0.33, 12, 10), bm));
+  add(head, new THREE.ConeGeometry(0.15, 0.4, 8), lm, 0, -0.07, 0.36, Math.PI / 2);
+  add(head, new THREE.SphereGeometry(0.05, 6, 6), std('#1a1414'), 0, -0.06, 0.56);
+  for (const sx of [-1, 1]) {
+    add(head, new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshBasicMaterial({ color: o.eye }), 0.13 * sx, 0.07, 0.27);
+    add(head, new THREE.ConeGeometry(0.11, 0.34, 6), bm, 0.18 * sx, 0.3, -0.03, 0, 0, -0.3 * sx);
+  }
+  const legs = [];
+  for (const [lx, lz] of [[-0.24, 0.36], [0.24, 0.36], [-0.24, -0.36], [0.24, -0.36]]) {
+    const hip = new THREE.Group(); hip.position.set(lx, 0.6, lz); body.add(hip);
+    add(hip, new THREE.CylinderGeometry(0.075, 0.06, 0.6, 6), lm, 0, -0.3, 0);
+    legs.push(hip);
+  }
+  const tail = new THREE.Group(); tail.position.set(0, 0.9, -0.62); body.add(tail);
+  add(tail, new THREE.ConeGeometry(0.16, 0.8, 8), bm, 0, 0.3, -0.25, -0.9);
+  const tip = add(tail, new THREE.SphereGeometry(0.17, 10, 8), glow(o.tip, 2), 0, 0.62, -0.52);
+  if (o.mane) for (let i = 0; i < 5; i++) add(body, new THREE.ConeGeometry(0.07, 0.4, 5), glow(o.tip, 1.2), 0, 1.1 + i * 0.02, 0.3 - i * 0.17, -0.5);
+  g.scale.setScalar(o.size || 1);
+  g.userData = {
+    flash: [bm, lm], anim(t, mv, u) {
+      u.walk = lerp(u.walk || 0, mv ? 1 : 0, 0.15);
+      legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 13 + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI : 0)) * 0.7 * u.walk; });
+      body.position.y = Math.abs(Math.sin(t * 13)) * 0.07 * u.walk;
+      tail.rotation.y = Math.sin(t * (mv ? 10 : 3)) * 0.35;
+      head.rotation.x = Math.sin(t * 2) * 0.06;
+      tip.scale.setScalar(1 + Math.sin(t * 9) * 0.12);
+    },
+  };
+  return g;
+}
+const BUILD = {
+  emberkit: () => quadruped({ body: '#d9692b', belly: '#f2d2a8', eye: '#1a1414', tip: '#ffcf5a', size: 0.9 }),
+  stormhound: () => quadruped({ body: '#4c6b8f', belly: '#c9d8e8', eye: '#9ff0ff', tip: '#7fe3ff', size: 1.25, mane: true }),
+  mossling() {
+    const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+    const bm = std('#6aa64a', { roughness: 0.9 });
+    const blob = add(body, new THREE.SphereGeometry(0.6, 14, 12), bm, 0, 0.5, 0); blob.scale.set(1, 0.82, 1);
+    for (let i = 0; i < 6; i++) { const a = i * 1.1; add(body, new THREE.SphereGeometry(0.14, 6, 5), std('#4c7f34'), Math.cos(a) * 0.5, 0.45 + (i % 3) * 0.15, Math.sin(a) * 0.5); }
+    for (const sx of [-1, 1]) add(body, new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: '#1d1a12' }), 0.18 * sx, 0.62, 0.5);
+    const sprout = new THREE.Group(); sprout.position.y = 1; body.add(sprout);
+    for (const sx of [-1, 1]) add(sprout, new THREE.SphereGeometry(0.18, 8, 6), std('#9fd65a'), 0.14 * sx, 0.08, 0, 0, 0, 0.5 * sx).scale.set(1, 0.3, 0.55);
+    g.userData = { flash: [bm], anim(t, mv) { const b = Math.abs(Math.sin(t * (mv ? 10 : 3))); body.position.y = b * (mv ? 0.3 : 0.06); blob.scale.set(1 + (1 - b) * 0.08, 0.82 - (1 - b) * 0.06, 1 + (1 - b) * 0.08); sprout.rotation.z = Math.sin(t * 4) * 0.3; } };
     return g;
+  },
+  gloomwisp() {
+    const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+    const core = add(body, new THREE.IcosahedronGeometry(0.42, 1), glow('#8a6cf0', 1.6));
+    const halo = add(body, new THREE.TorusGeometry(0.62, 0.03, 6, 32), glow('#c9b6ff', 1.8), 0, 0, 0, Math.PI / 2.4);
+    const orbs = [0, 1, 2].map(() => add(body, new THREE.SphereGeometry(0.1, 8, 6), glow('#d9ccff', 2)));
+    for (const sx of [-1, 1]) add(body, new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' }), 0.14 * sx, 0.06, 0.38);
+    body.position.y = 1.3;
+    g.userData = { flash: [core.material], anim(t) { body.position.y = 1.3 + Math.sin(t * 2.4) * 0.2; halo.rotation.z = t * 1.5; orbs.forEach((o, i) => { const a = t * 2 + i * 2.1; o.position.set(Math.cos(a) * 0.75, Math.sin(a * 1.3) * 0.25, Math.sin(a) * 0.75); }); } };
+    return g;
+  },
+  thornback() {
+    const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+    const sm = std('#7d6a44', { roughness: 0.95 });
+    add(body, new THREE.SphereGeometry(0.85, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), sm, 0, 0.35, 0).scale.set(1, 0.85, 1.15);
+    add(body, new THREE.CylinderGeometry(0.88, 0.9, 0.22, 14), std('#5d5034'), 0, 0.36, 0).scale.z = 1.15;
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2, r = i % 2 ? 0.55 : 0.3; const sp = mesh(new THREE.ConeGeometry(0.08, 0.45, 5), std('#c9c09a')); sp.position.set(Math.cos(a) * r, 0.95 - r * 0.6, Math.sin(a) * r * 1.15); sp.lookAt(sp.position.x * 3, 3, sp.position.z * 3); sp.rotateX(Math.PI / 2); body.add(sp); }
+    const head = add(body, new THREE.SphereGeometry(0.26, 10, 8), std('#9a8a5a'), 0, 0.4, 1.0);
+    for (const sx of [-1, 1]) add(body, new THREE.SphereGeometry(0.05, 6, 5), new THREE.MeshBasicMaterial({ color: '#f2e27a' }), 0.1 * sx, 0.48, 1.2);
+    const legs = [[-0.6, 0.55], [0.6, 0.55], [-0.6, -0.55], [0.6, -0.55]].map(([x, z]) => add(body, new THREE.CylinderGeometry(0.14, 0.16, 0.4, 6), std('#9a8a5a'), x, 0.2, z));
+    g.scale.setScalar(1.1);
+    g.userData = { flash: [sm], anim(t, mv) { legs.forEach((l, i) => { l.position.y = 0.2 + Math.max(0, Math.sin(t * 7 + i * 1.6)) * 0.12 * (mv ? 1 : 0); }); body.rotation.z = Math.sin(t * 3.5) * 0.04 * (mv ? 1 : 0.3); head.position.z = 1.0 + Math.sin(t * 1.4) * 0.04; } };
+    return g;
+  },
+  valewyrm() {
+    const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+    const sm = std('#2f8f8f', { roughness: 0.6 });
+    const segs = [];
+    for (let i = 0; i < 9; i++) segs.push(add(body, new THREE.SphereGeometry(0.75 - i * 0.06, 12, 10), i % 2 ? sm : std('#287a7d')));
+    const head = segs[0];
+    for (const sx of [-1, 1]) {
+      add(head, new THREE.ConeGeometry(0.1, 0.7, 6), std('#e8e2c8'), 0.35 * sx, 0.55, -0.2, -0.6, 0, -0.3 * sx);
+      add(head, new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: '#f5f08a' }), 0.32 * sx, 0.25, 0.55);
+      add(segs[3], new THREE.ConeGeometry(0.25, 0.6, 4), std('#9fd8c4'), 0.55 * sx, 0.1, 0, 0, 0, 1.3 * sx);
+    }
+    g.scale.setScalar(1.6);
+    g.userData = { flash: [sm], anim(t, mv) { segs.forEach((s, i) => { s.position.set(Math.sin(t * (mv ? 4 : 1.6) - i * 0.7) * 0.45 * (i / 4), 0.8 + Math.sin(t * 1.8 - i * 0.5) * 0.15 + (i === 0 ? 0.55 : 0), -i * 0.78 + 1.6); }); } };
+    return g;
+  },
+  inkshade() {
+    const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+    const dm = new THREE.MeshStandardMaterial({ color: '#141019', emissive: '#2a0f1f', emissiveIntensity: 0.8, roughness: 1, flatShading: true });
+    const cloak = add(body, new THREE.ConeGeometry(0.65, 2.2, 7, 1, true), dm, 0, 1.2, 0);
+    add(body, new THREE.SphereGeometry(0.38, 10, 8), dm, 0, 2.35, 0);
+    for (const sx of [-1, 1]) add(body, new THREE.SphereGeometry(0.07, 8, 6), glow('#ff3b5c', 3), 0.13 * sx, 2.36, 0.3);
+    const ring = add(body, new THREE.TorusGeometry(0.8, 0.025, 6, 30), glow('#e2486a', 1.4), 0, 0.3, 0, Math.PI / 2);
+    g.userData = { flash: [dm], anim(t) { body.position.y = 0.35 + Math.sin(t * 2) * 0.15; ring.rotation.z = t; ring.scale.setScalar(1 + Math.sin(t * 3) * 0.08); cloak.rotation.y = Math.sin(t * 1.5) * 0.2; } };
+    return g;
+  },
+};
+function buildMonster(sp) { const g = (BUILD[sp] || BUILD.mossling)(); g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); g.userData.scale0 = g.scale.x; return g; }
+function flash(g) {
+  const mats = (g && g.userData.flash) || [];
+  for (const m of mats) {
+    if (!m.emissive) continue;
+    if (m.userData.baseE === undefined) { m.userData.baseE = m.emissive.getHex(); m.userData.baseI = m.emissiveIntensity; }
+    m.emissive.setHex(0xffffff); m.emissiveIntensity = 0.9;
   }
+  setTimeout(() => { for (const m of mats) if (m.emissive && m.userData.baseE !== undefined) { m.emissive.setHex(m.userData.baseE); m.emissiveIntensity = m.userData.baseI; } }, 130);
+}
 
-  function showBubble(wizard, text) {
-    const ud = wizard.userData;
-    if (ud.bubble) { wizard.remove(ud.bubble); ud.bubble.material.map.dispose(); ud.bubble.material.dispose(); }
-    const shown = text.length > 40 ? text.slice(0, 39) + '…' : text;
-    ud.bubble = makeLabel(shown, { bubble: true });
-    ud.bubble.position.y = 4.5;
-    wizard.add(ud.bubble);
-    ud.bubbleUntil = performance.now() + 6000;
+// ============================================================================ town, landmarks, NPCs
+const ruinMat = std('#8a8292'), ruinDark = std('#6a6372');
+function cottage(parent, x, z, rotY, o = {}) {
+  const g = new THREE.Group(); onGround(g, x, z); g.rotation.y = rotY; parent.add(g);
+  const w = o.w || 5, d = o.d || 4.4, h = 3;
+  add(g, new THREE.BoxGeometry(w, h, d), std(o.wall || '#b59a74'), 0, h / 2, 0).receiveShadow = true;
+  for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(0.25, h, 0.25), std('#4a3426'), (w / 2) * sx, h / 2, d / 2);
+  const roof = add(g, new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2.4, 4), std(o.roof || '#6b2a2a'), 0, h + 1.15, 0, 0, Math.PI / 4);
+  roof.scale.set(1, 1, d / w);
+  add(g, new THREE.BoxGeometry(1.1, 1.9, 0.08), o.door ? glow('#f5d76e', 1.1) : std('#4a3426'), 0, 0.95, d / 2 + 0.04);
+  for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(0.7, 0.6, 0.06), glow('#ffcf7a', 0.9), 1.5 * sx, 1.8, d / 2 + 0.04);
+  add(g, new THREE.BoxGeometry(0.5, 1.4, 0.5), std('#6a6372'), w / 2 - 0.6, h + 1.4, -d / 4);
+  return g;
+}
+const town = new THREE.Group(); worldGroup.add(town);
+const townFire = {};
+(() => {
+  const T = W.PLACES.town;
+  // Hearth in the middle of the plaza
+  const hearth = new THREE.Group(); onGround(hearth, T.x, T.z); town.add(hearth);
+  for (let i = 0; i < 10; i++) add(hearth, new THREE.DodecahedronGeometry(0.3, 0), ruinDark, Math.cos(i * 0.63) * 1.1, 0.15, Math.sin(i * 0.63) * 1.1);
+  for (let i = 0; i < 4; i++) add(hearth, new THREE.CylinderGeometry(0.14, 0.14, 1.6, 6), std('#5a3c26'), 0, 0.14, 0, Math.PI / 2, i * Math.PI / 4);
+  townFire.f1 = add(hearth, new THREE.ConeGeometry(0.5, 1.3, 7), glow('#ff9a3a', 2.4), 0, 0.7, 0);
+  townFire.f2 = add(hearth, new THREE.ConeGeometry(0.28, 0.9, 6), glow('#ffd36a', 2.6), 0, 0.6, 0);
+  townFire.light = new THREE.PointLight('#ff9a4a', 2.6, 26, 2); townFire.light.position.y = 1.6; hearth.add(townFire.light);
+  // Houses around the plaza
+  const houses = [[-15, -10, 0.6], [14, -12, -0.5], [-18, 8, 1.6], [18, 6, -1.6], [-4, -17, 0], [6, 17, Math.PI]];
+  houses.forEach(([x, z, r], i) => cottage(town, T.x + x, T.z + z, r, { wall: i % 2 ? '#c9b48a' : '#b59a74', roof: ['#6b2a2a', '#2f5068', '#4f6b3a'][i % 3] }));
+  // The Hearthdoor: your personal house entrance
+  const hd = W.OBJECTS.housedoor;
+  const door = cottage(town, hd.x - 2.4, hd.z, Math.PI / 2, { door: true, wall: '#d8cbb0', roof: '#5a3a7a', w: 4, d: 3.6 });
+  const sign = makeLabel('Hearthdoor', '#f5d76e', 'Your house'); sign.position.set(0, 4.6, 0); door.add(sign);
+  // Market stalls by Pell and Brann
+  for (const n of [W.NPCS.pell, W.NPCS.brann]) {
+    const st = new THREE.Group(); onGround(st, n.x + 1.6, n.z - 1.2); st.rotation.y = -0.4; town.add(st);
+    for (const [px, pz] of [[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]]) add(st, new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), std('#5a3c26'), px, 1.1, pz);
+    add(st, new THREE.BoxGeometry(2.3, 0.08, 1.5), std(n === W.NPCS.pell ? '#9a3a6a' : '#7a5a3a'), 0, 2.2, 0, 0.15);
+    add(st, new THREE.BoxGeometry(2, 0.8, 1), std('#7a5a3a'), 0, 0.4, 0);
   }
+  // Well, banner, crates
+  const well = new THREE.Group(); onGround(well, T.x - 8, T.z + 4); town.add(well);
+  add(well, new THREE.CylinderGeometry(0.9, 1, 0.9, 12), ruinMat, 0, 0.45, 0);
+  for (const sx of [-1, 1]) add(well, new THREE.CylinderGeometry(0.06, 0.06, 1.8, 6), std('#5a3c26'), 0.8 * sx, 1.3, 0);
+  add(well, new THREE.ConeGeometry(1.2, 0.7, 4), std('#6b2a2a'), 0, 2.4, 0, 0, Math.PI / 4);
+  const pole = new THREE.Group(); onGround(pole, W.NPCS.ilsa.x - 1.6, W.NPCS.ilsa.z - 1.2); town.add(pole);
+  add(pole, new THREE.CylinderGeometry(0.06, 0.06, 4.4, 6), std('#5a3c26'), 0, 2.2, 0);
+  add(pole, new THREE.PlaneGeometry(1.3, 1.9), new THREE.MeshStandardMaterial({ color: '#2f5f9a', side: THREE.DoubleSide }), 0.7, 3.2, 0);
+})();
 
-  function disposeWizard(w) {
-    w.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+const shrine = new THREE.Group(); worldGroup.add(shrine);
+const shrineBook = new THREE.Group();
+(() => {
+  const c = W.PLACES.shrine; onGround(shrine, c.x, c.z);
+  add(shrine, new THREE.CylinderGeometry(9, 9.6, 0.5, 16), ruinDark, 0, 0.05, 0).receiveShadow = true;
+  for (let i = 0; i < 3; i++) add(shrine, new THREE.CylinderGeometry(3.6 - i, 3.8 - i, 0.45, 12), ruinMat, 0, 0.45 + i * 0.42, 0).receiveShadow = true;
+  [5.5, 2.4, 4.8, 1.2, 5.6, 3.1, 5.2, 1.8, 4.4, 2.8].forEach((h, i) => { const a = (i / 10) * Math.PI * 2; add(shrine, new THREE.CylinderGeometry(0.5, 0.58, h, 8), ruinMat, Math.cos(a) * 7.6, h / 2, Math.sin(a) * 7.6, 0, 0, ((i % 3) - 1) * 0.05); });
+  add(shrine, new THREE.BoxGeometry(5.2, 0.7, 0.9), ruinMat, 0, 5.9, 7.6);
+  for (const sx of [-1, 1]) add(shrine, new THREE.BoxGeometry(0.9, 5.6, 0.9), ruinMat, 2.2 * sx, 2.8, 7.6);
+  add(shrine, new THREE.CylinderGeometry(0.55, 0.7, 1.1, 8), ruinMat, 0, 2.05, 0);
+  shrineBook.position.y = 3.1; shrine.add(shrineBook);
+  add(shrineBook, new THREE.BoxGeometry(0.9, 0.14, 1.15), glow('#7a3a1e', 0.5));
+  add(shrineBook, new THREE.BoxGeometry(0.8, 0.16, 1.05), glow('#ffe7b0', 1.6), 0, 0.04, 0);
+  shrineBook.userData.ring = add(shrineBook, new THREE.TorusGeometry(1.2, 0.03, 6, 48), glow('#ffcf7a', 2), 0, 0, 0, Math.PI / 2);
+  shrineBook.userData.light = new THREE.PointLight('#ffcf7a', 2.2, 16, 2); shrineBook.userData.light.position.y = 0.6; shrineBook.add(shrineBook.userData.light);
+})();
+
+(() => {
+  const c = W.PLACES.smith, g = new THREE.Group(); onGround(g, c.x, c.z); worldGroup.add(g);
+  add(g, new THREE.BoxGeometry(3.2, 1.2, 1.8), std('#4a3426'), 0, 1.1, -2.2);
+  const roof = mesh(new THREE.CylinderGeometry(1.1, 1.1, 3.3, 10, 1, true, 0, Math.PI), std('#3a2a3f', { side: THREE.DoubleSide })); roof.rotation.z = Math.PI / 2; roof.position.set(0, 1.7, -2.2); g.add(roof);
+  for (const sx of [-1, 1]) add(g, new THREE.TorusGeometry(0.5, 0.1, 6, 14), std('#2b1e14'), 1.1 * sx, 0.5, -1.25);
+  for (let i = 0; i < 4; i++) add(g, new THREE.IcosahedronGeometry(0.18, 0), glow('#93b8ff', 2), -1 + i * 0.65, 1.85, -1.3);
+})();
+
+const sleeperRunes = [];
+(() => {
+  const c = W.PLACES.sleeper, g = new THREE.Group(); onGround(g, c.x, c.z, -1.5); g.rotation.y = 0.5; worldGroup.add(g);
+  const st = std('#6d6878'), moss = std('#4f6b3a');
+  add(g, new THREE.BoxGeometry(9, 5, 15), st, 0, 2.5, 0);
+  add(g, new THREE.DodecahedronGeometry(3.6, 0), st, 0, 3.2, 10.5);
+  for (const sx of [-1, 1]) { add(g, new THREE.BoxGeometry(3, 3, 12), st, 6.8 * sx, 1.6, 2, 0, 0.12 * sx); add(g, new THREE.DodecahedronGeometry(2.2, 0), st, 7.4 * sx, 1.6, 9); }
+  for (let i = 0; i < 7; i++) add(g, new THREE.DodecahedronGeometry(1.4 + (i % 3) * 0.5, 0), moss, ((i % 3) - 1) * 3.2, 5.2, -5 + i * 2);
+  for (let i = 0; i < 9; i++) sleeperRunes.push(add(g, new THREE.BoxGeometry(0.5, 0.14, 1.2), glow('#f5d76e', 1.4), ((i % 3) - 1) * 2.4, 5.07, -6 + Math.floor(i / 3) * 4));
+  sleeperRunes.push(add(g, new THREE.BoxGeometry(2.6, 0.3, 0.2), glow('#f5d76e', 1), 0, 3.8, 13.6));
+})();
+
+const sigilMeshes = {};
+for (const id of ['sig1', 'sig2']) {
+  const s = W.OBJECTS[id], g = new THREE.Group(); onGround(g, s.x, s.z); worldGroup.add(g);
+  add(g, new THREE.BoxGeometry(1.2, 3.4, 0.7), ruinMat, 0, 1.6, 0, 0, 0.3);
+  const ring = add(g, new THREE.TorusGeometry(0.5, 0.06, 8, 24), glow('#f5d76e', 2), 0, 3.9, 0);
+  const light = new THREE.PointLight('#f5d76e', 1.2, 10, 2); light.position.y = 3.9; g.add(light);
+  sigilMeshes[id] = { g, ring, light };
+}
+const sphereMeshes = {};
+for (const s of W.SPHERES) {
+  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), glow('#93b8ff', 2.2));
+  m.position.set(s.x, W.heightAt(s.x, s.z) + 1.2, s.z);
+  worldGroup.add(m);
+  sphereMeshes[s.id] = m;
+}
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 70, 12, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+worldGroup.add(beam);
+
+const npcMeshes = {};
+for (const [id, n] of Object.entries(W.NPCS)) {
+  const look = { hat: n.look.hat ? 'hat_pointed' : n.look.hood ? 'hat_hood' : 'hat_none', robe: 'robe_plain', staff: n.look.staff ? 'staff_oak' : 'staff_none', back: 'back_none', pet: 'pet_none', mount: 'mount_none',
+    robeColor: n.look.robe, trimColor: n.look.trim, hatColor: n.look.hat || n.look.robe };
+  const av = buildAvatar(look, 'arcane');
+  if (n.look.lantern) { add(av.userData.body, new THREE.BoxGeometry(0.2, 0.26, 0.2), glow('#ffb35a', 2), -0.55, 0.85, 0.2); const pl = new THREE.PointLight('#ffb35a', 1.4, 9, 2); pl.position.set(-0.55, 0.85, 0.2); av.userData.body.add(pl); }
+  if (n.look.beard) add(av.userData.body, new THREE.ConeGeometry(0.2, 0.55, 8), std(n.look.beard), 0, 1.5, 0.18, Math.PI);
+  onGround(av, n.x, n.z);
+  av.rotation.y = Math.atan2(W.PLACES.town.x - n.x, W.PLACES.town.z - n.z);
+  const label = makeLabel(n.name, '#f5d76e', n.title); label.position.y = 3.3; av.add(label);
+  const mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), glow('#f5d76e', 2)); mark.position.y = 4.1; mark.visible = false; av.add(mark);
+  av.userData.questMark = mark;
+  worldGroup.add(av);
+  npcMeshes[id] = av;
+}
+
+// ============================================================================ furniture (houses)
+function buildFurniture(id) {
+  const g = new THREE.Group();
+  const wood = std('#7a5a3a'), dark = std('#4a3426'), cloth = std('#6b2a2a'), stone = std('#8a8292');
+  switch (id) {
+    case 'bed': add(g, new THREE.BoxGeometry(2, 0.5, 3), wood, 0, 0.25, 0); add(g, new THREE.BoxGeometry(1.8, 0.25, 2.6), std('#e8e4f0'), 0, 0.6, 0.1); add(g, new THREE.BoxGeometry(1.8, 0.15, 1.8), cloth, 0, 0.78, 0.45); add(g, new THREE.BoxGeometry(2, 1.2, 0.15), dark, 0, 0.6, -1.45); add(g, new THREE.BoxGeometry(0.9, 0.18, 0.5), std('#f2eee4'), 0, 0.8, -1.05); break;
+    case 'table': add(g, new THREE.BoxGeometry(2, 0.1, 1.2), wood, 0, 0.8, 0); for (const [x, z] of [[-0.9, -0.5], [0.9, -0.5], [-0.9, 0.5], [0.9, 0.5]]) add(g, new THREE.BoxGeometry(0.1, 0.8, 0.1), dark, x, 0.4, z); break;
+    case 'chair': add(g, new THREE.BoxGeometry(0.6, 0.08, 0.6), wood, 0, 0.5, 0); add(g, new THREE.BoxGeometry(0.6, 0.7, 0.08), wood, 0, 0.85, -0.26); for (const [x, z] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) add(g, new THREE.BoxGeometry(0.06, 0.5, 0.06), dark, x, 0.25, z); break;
+    case 'stool': add(g, new THREE.CylinderGeometry(0.28, 0.28, 0.08, 10), wood, 0, 0.5, 0); for (let i = 0; i < 3; i++) add(g, new THREE.CylinderGeometry(0.03, 0.03, 0.5, 5), dark, Math.cos(i * 2.1) * 0.2, 0.25, Math.sin(i * 2.1) * 0.2); break;
+    case 'bookshelf': add(g, new THREE.BoxGeometry(2, 2.4, 0.5), dark, 0, 1.2, 0); for (let r = 0; r < 4; r++) for (let i = 0; i < 9; i++) add(g, new THREE.BoxGeometry(0.16, 0.42, 0.34), std(['#6b2a2a', '#2f5068', '#4f6b3a', '#c98a3a', '#5a3a7a'][(i + r) % 5]), -0.8 + i * 0.2, 0.32 + r * 0.56, 0.06); break;
+    case 'rug': add(g, new THREE.BoxGeometry(3, 0.03, 2), std('#8a2f3a'), 0, 0.02, 0).receiveShadow = true; add(g, new THREE.BoxGeometry(2.4, 0.035, 1.4), std('#c98a3a'), 0, 0.025, 0); break;
+    case 'lantern': add(g, new THREE.CylinderGeometry(0.05, 0.08, 1.6, 6), dark, 0, 0.8, 0); add(g, new THREE.BoxGeometry(0.3, 0.36, 0.3), glow('#ffcf7a', 2), 0, 1.75, 0); break;
+    case 'plant': add(g, new THREE.CylinderGeometry(0.25, 0.2, 0.4, 10), std('#a6744f'), 0, 0.2, 0); for (let i = 0; i < 6; i++) add(g, new THREE.ConeGeometry(0.1, 0.8, 4), std('#4f7a3c'), Math.cos(i) * 0.1, 0.75, Math.sin(i) * 0.1, Math.cos(i) * 0.4, 0, Math.sin(i) * 0.4); break;
+    case 'chest': add(g, new THREE.BoxGeometry(1.2, 0.6, 0.7), wood, 0, 0.3, 0); add(g, new THREE.CylinderGeometry(0.35, 0.35, 1.2, 10, 1, false, 0, Math.PI), wood, 0, 0.6, 0, 0, 0, Math.PI / 2); add(g, new THREE.BoxGeometry(0.16, 0.2, 0.05), glow('#e6c35c', 0.6), 0, 0.55, 0.36); break;
+    case 'banner': add(g, new THREE.CylinderGeometry(0.04, 0.04, 1.3, 6), dark, 0, 2.6, 0, 0, 0, Math.PI / 2); add(g, new THREE.PlaneGeometry(1.1, 1.8), new THREE.MeshStandardMaterial({ color: '#2f5f9a', side: THREE.DoubleSide }), 0, 1.7, 0.02); add(g, new THREE.CircleGeometry(0.3, 16), glow('#e6c35c', 0.6), 0, 1.9, 0.03); break;
+    case 'fireplace': add(g, new THREE.BoxGeometry(2.4, 2, 1), stone, 0, 1, 0); add(g, new THREE.BoxGeometry(1.4, 1, 0.6), std('#2a2232'), 0, 0.6, 0.25); add(g, new THREE.ConeGeometry(0.35, 0.8, 7), glow('#ff9a3a', 2.4), 0, 0.5, 0.3); add(g, new THREE.BoxGeometry(2.6, 0.2, 1.1), dark, 0, 2.05, 0); break;
+    case 'cauldron': add(g, new THREE.SphereGeometry(0.6, 14, 10, 0, Math.PI * 2, Math.PI / 3, Math.PI * 2 / 3), std('#2a2a32', { metalness: 0.5, roughness: 0.4 }), 0, 0.65, 0); add(g, new THREE.CircleGeometry(0.5, 16), glow('#7fd36a', 2), 0, 0.92, 0, -Math.PI / 2); break;
+    case 'dummy': add(g, new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6), dark, 0, 0.8, 0); add(g, new THREE.CylinderGeometry(0.3, 0.3, 0.9, 8), std('#c9b48a'), 0, 1.3, 0); add(g, new THREE.SphereGeometry(0.22, 8, 6), std('#c9b48a'), 0, 1.95, 0); add(g, new THREE.CylinderGeometry(0.05, 0.05, 1.2, 6), dark, 0, 1.5, 0, 0, 0, Math.PI / 2); break;
+    case 'crystal': add(g, new THREE.CylinderGeometry(0.35, 0.45, 0.3, 8), stone, 0, 0.15, 0); add(g, new THREE.OctahedronGeometry(0.4, 0), glow('#93b8ff', 1.8), 0, 0.9, 0).scale.set(1, 1.6, 1); break;
+    case 'statue': add(g, new THREE.BoxGeometry(1, 0.6, 1), stone, 0, 0.3, 0); add(g, new THREE.CylinderGeometry(0.25, 0.45, 1.4, 10), stone, 0, 1.3, 0); add(g, new THREE.SphereGeometry(0.22, 10, 8), stone, 0, 2.15, 0); add(g, new THREE.ConeGeometry(0.3, 0.8, 10), stone, 0, 2.6, 0); break;
+    case 'barrel': add(g, new THREE.CylinderGeometry(0.38, 0.38, 0.9, 12), wood, 0, 0.45, 0); for (const y of [0.15, 0.75]) add(g, new THREE.TorusGeometry(0.39, 0.03, 6, 16), dark, 0, y, 0, Math.PI / 2); break;
+    case 'flowers': add(g, new THREE.BoxGeometry(1.5, 0.3, 0.6), std('#6a4a32'), 0, 0.15, 0); for (let i = 0; i < 7; i++) add(g, new THREE.SphereGeometry(0.1, 6, 5), std(['#ff8fb5', '#f5d76e', '#93b8ff', '#e6e2ff'][i % 4]), -0.6 + i * 0.2, 0.45, (i % 2 - 0.5) * 0.2); break;
+    case 'desk': add(g, new THREE.BoxGeometry(1.6, 0.1, 0.8), wood, 0, 0.85, 0); add(g, new THREE.BoxGeometry(0.5, 0.8, 0.75), dark, -0.5, 0.4, 0); add(g, new THREE.BoxGeometry(0.5, 0.06, 0.4), std('#ecdcb8'), 0.2, 0.93, 0); add(g, new THREE.CylinderGeometry(0.06, 0.08, 0.16, 8), std('#1a1a22'), 0.55, 0.98, -0.2); break;
+    case 'orrery': { add(g, new THREE.CylinderGeometry(0.15, 0.4, 0.9, 8), std('#b08a3a', { metalness: 0.7, roughness: 0.3 }), 0, 0.45, 0); add(g, new THREE.SphereGeometry(0.2, 12, 8), glow('#ffcf7a', 2), 0, 1.3, 0); const r = new THREE.Group(); r.position.y = 1.3; g.add(r); add(r, new THREE.TorusGeometry(0.55, 0.015, 6, 32), std('#b08a3a', { metalness: 0.7 }), 0, 0, 0, Math.PI / 2); add(r, new THREE.SphereGeometry(0.08, 8, 6), std('#93b8ff'), 0.55, 0, 0); g.userData.spin = r; break; }
+    case 'trophy': add(g, new THREE.BoxGeometry(1, 0.4, 0.6), wood, 0, 0.2, 0); { const w = buildMonster('valewyrm'); w.scale.setScalar(0.35); w.position.y = 0.2; g.add(w); } break;
+    default: add(g, new THREE.BoxGeometry(0.8, 0.8, 0.8), wood, 0, 0.4, 0);
+  }
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+
+// ============================================================================ particles + floating text + tweens
+const particles = (() => {
+  const N = 600, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), list = [];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.32, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  pts.frustumCulled = false;
+  scene.add(pts);
+  for (let i = 0; i < N; i++) { list.push({ life: 0, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, c: new THREE.Color() }); pos[i * 3 + 1] = -999; }
+  let next = 0;
+  function burst(p, color, count = 24, speed = 5, up = 2) {
+    const c = new THREE.Color(color);
+    for (let i = 0; i < count; i++) {
+      const q = list[next]; next = (next + 1) % N;
+      q.life = rnd(0.5, 1.1); q.x = p.x; q.y = p.y; q.z = p.z;
+      const a = Math.random() * Math.PI * 2, e = Math.random() * Math.PI - Math.PI / 2, s = speed * rnd(0.3, 1);
+      q.vx = Math.cos(a) * Math.cos(e) * s; q.vy = Math.abs(Math.sin(e)) * s * 0.6 + up; q.vz = Math.sin(a) * Math.cos(e) * s;
+      q.c.copy(c);
+    }
+  }
+  function update(dt) {
+    for (let i = 0; i < N; i++) {
+      const q = list[i];
+      if (q.life <= 0) { pos[i * 3 + 1] = -999; continue; }
+      q.life -= dt; q.vy -= 4 * dt; q.vx *= 0.96; q.vz *= 0.96;
+      q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
+      pos[i * 3] = q.x; pos[i * 3 + 1] = q.y; pos[i * 3 + 2] = q.z;
+      const f = clamp(q.life, 0, 1);
+      col[i * 3] = q.c.r * f; col[i * 3 + 1] = q.c.g * f; col[i * 3 + 2] = q.c.b * f;
+    }
+    geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
+  }
+  return { burst, update };
+})();
+
+const floaters = [];
+function floatText(text, p, cls = '') {
+  const el = document.createElement('div'); el.className = 'fl ' + cls; el.textContent = text;
+  $('floaters').appendChild(el);
+  floaters.push({ el, p: p.clone(), t: 0 });
+}
+const _v = new THREE.Vector3();
+function updateFloaters(dt) {
+  for (let i = floaters.length - 1; i >= 0; i--) {
+    const f = floaters[i]; f.t += dt;
+    _v.copy(f.p); _v.y += f.t * 1.4; _v.project(camera);
+    f.el.style.left = ((_v.x * 0.5 + 0.5) * innerWidth) + 'px';
+    f.el.style.top = ((-_v.y * 0.5 + 0.5) * innerHeight) + 'px';
+    f.el.style.opacity = String(clamp(1.6 - f.t, 0, 1));
+    if (f.t > 1.6 || _v.z > 1) { f.el.remove(); floaters.splice(i, 1); }
+  }
+}
+
+const tasks = [];
+function tween(dur, fn, ease = (t) => t) { return new Promise((res) => tasks.push({ t: 0, dur, fn, ease, res })); }
+function wait(ms) { return tween(ms / 1000, () => {}); }
+function runTasks(dt) {
+  for (let i = tasks.length - 1; i >= 0; i--) {
+    const k = tasks[i]; k.t += dt;
+    const p = clamp(k.t / k.dur, 0, 1);
+    k.fn(k.ease(p));
+    if (p >= 1) { tasks.splice(i, 1); k.res(); }
+  }
+}
+function lerpAngle(a, b, t) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
+
+/* ============================================================================
+ * Part 2: accounts, networking, exploring, dialogue, duels, the Book, shops, houses.
+ * ========================================================================== */
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* private mode */ } },
+};
+// The game server. Works whether this page is opened on the server itself or on another site (like Keystone Arcade).
+const SERVER = /onrender\.com$|^localhost$|^127\.0\.0\.1$/.test(location.hostname) ? '' : 'https://keystone-server-o2ez.onrender.com';
+let token = store.get('kr.token');
+let socket = null;
+let mode = 'boot'; // boot | auth | create | explore | dialog | duel | book | shop | place
+let zone = 'world';
+let selfId = 0;
+let ch = null;
+let clockOffset = 0;
+const remotes = new Map();
+const mobs = new Map();
+const rings = new Map();
+const player = { x: 0, z: 90, dir: Math.PI, avatar: null, pet: null, lookKey: '' };
+let inkSky = 0, inkSkyTarget = 0;
+let houseState = null, houseItems = [];
+const serverNow = () => Date.now() + clockOffset;
+
+// ============================================================================ UI helpers
+let toastTimer = 0;
+function toast(msg, ms = 3000) { const t = $('toast'); t.textContent = msg; t.classList.remove('off'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('off'), ms); }
+function fade(on) { $('fade').classList.toggle('on', on); return wait(520); }
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k === 'style') e.setAttribute('style', v);
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'disabled') e.disabled = !!v;
+    else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return e;
+}
+function rankBadge(r, known = true) { const s = el('span', { class: 'rank' }, known ? r : '?'); s.style.background = known ? W.RANKS[r] || '#c9b896' : '#c9b896'; return s; }
+function schoolColor(s) { return (W.SCHOOLS[s] || {}).color || '#93b8ff'; }
+function setBar(id, ratio) { const b = $(id); b.firstElementChild.style.width = (100 * clamp(ratio, 0, 1)) + '%'; b.classList.toggle('low', ratio < 0.3); }
+function showScreen(id) { for (const s of ['authScreen', 'createScreen']) $(s).hidden = s !== id; $('loading').hidden = true; }
+function setExploreUI(on) {
+  for (const id of ['leftcol', 'res', 'actions', 'hint', 'chat']) $(id).hidden = !on;
+  $('stick').hidden = !on;
+  if (!on) releaseJoy();
+  $('quests').hidden = !on || zone !== 'world';
+  $('btnBook').hidden = !(ch && ch.hasBook) && !(ch && ch.house);
+}
+
+// ============================================================================ accounts
+async function api(path, body) {
+  const res = await fetch(SERVER + path, { method: body ? 'POST' : 'GET', headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}), body: body ? JSON.stringify(body) : undefined });
+  try { return await res.json(); } catch (e) { return { error: 'The server did not answer. It may be waking up; try again in a minute.' }; }
+}
+let authMode = 'login';
+function setAuthMode(m) {
+  authMode = m;
+  $('tabLogin').classList.toggle('on', m === 'login'); $('tabRegister').classList.toggle('on', m === 'register');
+  $('authSubmit').textContent = m === 'login' ? 'Log in' : 'Create account';
+  $('authPass').autocomplete = m === 'login' ? 'current-password' : 'new-password';
+  $('authErr').textContent = '';
+}
+$('tabLogin').onclick = () => setAuthMode('login');
+$('tabRegister').onclick = () => setAuthMode('register');
+$('authForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('authErr').textContent = '';
+  $('authSubmit').disabled = true;
+  const r = await api('/api/' + authMode, { username: $('authUser').value, password: $('authPass').value }).catch(() => ({ error: 'Could not reach the game server. It may be waking up (about a minute). Try again shortly.' }));
+  $('authSubmit').disabled = false;
+  if (r.error) { $('authErr').textContent = r.error; return; }
+  token = r.token; store.set('kr.token', token);
+  if (r.character) enterGame(); else showCreate();
+});
+
+let createChoice = { school: 'ember', robeColor: W.DYES[0], hat: 'hat_pointed' };
+function showCreate() {
+  mode = 'create';
+  showScreen('createScreen');
+  const sc = $('cSchools'); sc.innerHTML = '';
+  for (const [id, s] of Object.entries(W.SCHOOLS)) {
+    const b = el('button', { type: 'button', class: 'school' + (createChoice.school === id ? ' on' : ''), onclick: () => { createChoice.school = id; showCreate(); } },
+      el('b', {}, el('i', { style: `background:${s.color}` }), s.name), el('span', {}, s.blurb), el('span', {}, `Accuracy ${Math.round(s.accuracy * 100)}%`));
+    sc.append(b);
+  }
+  const rc = $('cRobe'); rc.innerHTML = '';
+  for (const c of W.DYES.slice(0, 12)) rc.append(el('button', { type: 'button', class: 'sw' + (createChoice.robeColor === c ? ' on' : ''), style: `background:${c}`, 'aria-label': 'Robe colour ' + c, onclick: () => { createChoice.robeColor = c; showCreate(); } }));
+  const hc = $('cHat'); hc.innerHTML = '';
+  for (const h of ['hat_pointed', 'hat_hood', 'hat_none']) hc.append(el('button', { type: 'button', class: 'btn-line' + (createChoice.hat === h ? ' on' : ''), onclick: () => { createChoice.hat = h; showCreate(); } }, W.COSMETICS[h].name));
+}
+$('createForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const r = await api('/api/character', Object.assign({ name: $('cName').value }, createChoice)).catch(() => ({ error: 'Could not reach the server.' }));
+  if (r.error) { $('createErr').textContent = r.error; return; }
+  enterGame();
+});
+async function logout() {
+  await api('/api/logout', {}).catch(() => {});
+  store.del('kr.token');
+  location.reload();
+}
+
+// ============================================================================ networking
+function enterGame() {
+  $('loading').hidden = false; $('loading').textContent = 'Entering the Hollow Vale…';
+  showScreen(null); $('loading').hidden = false;
+  if (socket) socket.disconnect();
+  socket = io(SERVER || undefined, { transports: ['websocket'], auth: { token }, reconnection: true, reconnectionDelay: 1000, reconnectionDelayMax: 5000 });
+  socket.on('init', onInit);
+  socket.on('auth_error', (d) => { socket.io.opts.reconnection = false; if (/log in/i.test(d.error)) { store.del('kr.token'); token = null; } bootAuth(d.error); });
+  socket.on('kicked', (d) => { socket.io.opts.reconnection = false; bootAuth(d.reason); });
+  socket.on('connect_error', () => { if (mode === 'boot') $('loading').textContent = 'Waking the server… (this can take a minute)'; });
+  socket.on('disconnect', () => { if (mode !== 'auth') toast('Connection lost. Reconnecting…', 6000); });
+  socket.on('server_update_batch', onBatch);
+  socket.on('character', (c) => { const old = ch; ch = c; onCharacter(old); });
+  socket.on('toast', (d) => { toast(d.text, 3600); addChat(d.text, 'sys'); });
+  socket.on('dialog', (d) => runDialog(d));
+  socket.on('open_shop', (d) => openShop(d.shop));
+  socket.on('teleport', (d) => { player.x = d.x; player.z = d.z; if (d.zone && d.zone !== zone) setZone(d.zone); });
+  socket.on('correction', (p) => { player.x = p[0]; player.z = p[1]; });
+  socket.on('house_state', onHouseState);
+  socket.on('duel_state', onDuelState);
+  socket.on('duel_events', (d) => { duelQueue.push(...d.events.map((e) => Object.assign(e, { _duel: d.id }))); runDuelQueue(); });
+  socket.on('duel_end', onDuelEnd);
+  socket.on('chapter', (d) => { pendingChapter = d.faction; });
+}
+function bootAuth(msg) {
+  mode = 'auth';
+  setExploreUI(false);
+  showScreen('authScreen');
+  setAuthMode('login');
+  if (msg) $('authErr').textContent = msg;
+}
+
+function onInit(d) {
+  selfId = d.selfId;
+  clockOffset = d.serverTime - Date.now();
+  ch = d.character;
+  zone = 'world';
+  for (const r of remotes.values()) removeRemote(r.id);
+  for (const m of mobs.values()) worldGroup.remove(m.mesh);
+  mobs.clear();
+  for (const r of rings.values()) worldGroup.remove(r.mesh);
+  rings.clear();
+  for (const t of d.players) if (t[0] !== selfId) addRemote(t);
+  for (const m of d.mobs) addMob(m[0], m[1], m[2], m[3], m[4]);
+  for (const r of d.duels) addRing(r[0], r[1], r[2], r[5]);
+  player.x = ch.x; player.z = ch.z;
+  rebuildSelf();
+  setZone('world');
+  if (duel) leaveDuelUI();
+  $('loading').hidden = true;
+  showScreen(null);
+  mode = 'explore';
+  setExploreUI(true);
+  onCharacter(null);
+  camYaw = Math.atan2(W.PLACES.town.x - player.x, W.PLACES.town.z - player.z) + Math.PI;
+  if (!ch.done.main1 && ch.quests.main1 && ch.quests.main1.step === 0) toast('Welcome to Emberhollow. Find Elder Maren by the hearth.', 4200);
+  addChat(`Welcome, ${ch.name}. ${remotes.size} other wizard${remotes.size === 1 ? '' : 's'} online.`, 'sys');
+}
+
+// ============================================================================ other players
+function lookKey(look) { return JSON.stringify(look); }
+function addRemote(t) {
+  const [id, name, x, z, dir, anim, , level, look, zn, school] = t;
+  if (remotes.has(id)) removeRemote(id);
+  const r = { id, name, level, look: look || W.defaultLook(school), zone: zn || 'world', school: school || 'arcane', x, z, dir: (dir * Math.PI) / 180, anim, buffer: [{ t: serverNow(), x, z, dir, anim }] };
+  buildRemoteAvatar(r);
+  remotes.set(id, r);
+  updateOnline();
+}
+function buildRemoteAvatar(r) {
+  if (r.avatar) { scene.remove(r.avatar); disposeTree(r.avatar); }
+  if (r.pet) { scene.remove(r.pet); r.pet = null; }
+  r.avatar = buildAvatar(r.look, r.school);
+  const label = makeLabel(r.name, schoolColor(r.school), `Lv ${r.level} · ${W.SCHOOLS[r.school] ? W.SCHOOLS[r.school].name : ''}`);
+  label.position.y = 3.3; r.avatar.add(label); r.label = label;
+  scene.add(r.avatar);
+  const ps = styleOf(r.look, 'pet');
+  if (ps !== 'none') { r.pet = buildPet(ps); scene.add(r.pet); r.pet.position.set(r.x, 0, r.z); }
+}
+function removeRemote(id) {
+  const r = remotes.get(id);
+  if (!r) return;
+  scene.remove(r.avatar); disposeTree(r.avatar);
+  if (r.pet) scene.remove(r.pet);
+  if (r.bubble) r.bubble = null;
+  remotes.delete(id);
+  updateOnline();
+}
+function updateOnline() { $('online').textContent = `${remotes.size + 1} online`; }
+function rebuildSelf() {
+  if (player.avatar) { scene.remove(player.avatar); disposeTree(player.avatar); }
+  if (player.pet) { scene.remove(player.pet); player.pet = null; }
+  player.avatar = buildAvatar(ch.look, ch.school);
+  scene.add(player.avatar);
+  const ps = styleOf(ch.look, 'pet');
+  if (ps !== 'none') { player.pet = buildPet(ps); scene.add(player.pet); player.pet.position.set(player.x, 0, player.z); }
+  player.lookKey = lookKey(ch.look);
+}
+
+function addMob(id, sp, x, z, dir) {
+  if (mobs.has(id)) return;
+  const mesh = buildMonster(sp);
+  mesh.position.set(x, W.heightAt(x, z), z);
+  worldGroup.add(mesh);
+  mobs.set(id, { id, sp, mesh, x, z, dir: dir || 0, moving: false, buffer: [{ t: serverNow(), x, z, dir: dir || 0, mv: 0 }], gone: false });
+}
+function removeMob(id) {
+  const m = mobs.get(id);
+  if (!m) return;
+  if (duel && duel.view && duel.view.mob.id === id) { m.gone = true; return; }
+  worldGroup.remove(m.mesh);
+  mobs.delete(id);
+}
+function addRing(id, x, z, mobId) {
+  if (rings.has(id)) return;
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(6.5, 0.08, 6, 64), glow('#f5d76e', 1.6));
+  ring.rotation.x = Math.PI / 2; g.add(ring);
+  const inner = new THREE.Mesh(new THREE.RingGeometry(6.1, 6.4, 48), new THREE.MeshBasicMaterial({ color: '#a98bff', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+  inner.rotation.x = -Math.PI / 2; g.add(inner);
+  g.position.set(x, W.heightAt(x, z) + 0.15, z);
+  worldGroup.add(g);
+  rings.set(id, { id, x, z, mobId, mesh: g });
+}
+function removeRing(id) { const r = rings.get(id); if (r) { worldGroup.remove(r.mesh); rings.delete(id); } }
+
+function onBatch(b) {
+  const t = b.t;
+  clockOffset = clockOffset * 0.9 + (t - Date.now()) * 0.1;
+  for (const e of b.e) {
+    switch (e[0]) {
+      case 0: { if (e[1] === selfId) break; const r = remotes.get(e[1]); if (r) pushSnap(r.buffer, { t, x: e[2], z: e[3], dir: e[4], anim: e[5] }); break; }
+      case 1: if (e[1] !== selfId) { addRemote(e.slice(1)); addChat(`${e[2]} entered the vale.`, 'sys'); } break;
+      case 2: { const r = remotes.get(e[1]); if (r) { addChat(`${r.name} left.`, 'sys'); removeRemote(e[1]); } break; }
+      case 3: onChat(e[1], e[2]); break;
+      case 4: { const m = mobs.get(e[1]); if (m) pushSnap(m.buffer, { t, x: e[2], z: e[3], dir: e[4], mv: e[5] }); break; }
+      case 5: addMob(e[1], e[2], e[3], e[4], e[5]); break;
+      case 6: removeMob(e[1]); break;
+      case 7: addRing(e[1], e[2], e[3], e[6]); break;
+      case 8: removeRing(e[1]); break;
+      case 9: { const r = remotes.get(e[1]); if (r) { r.level = e[2]; buildRemoteAvatar(r); } break; }
+      case 10: { if (e[1] === selfId) break; const r = remotes.get(e[1]); if (r) r.zone = e[2]; break; }
+      case 11: { if (e[1] === selfId) break; const r = remotes.get(e[1]); if (r) { r.look = e[2]; buildRemoteAvatar(r); } break; }
+      default: break;
+    }
+  }
+}
+function pushSnap(buf, s) {
+  const last = buf[buf.length - 1];
+  if (last && s.t - last.t > 400) buf.push(Object.assign({}, last, { t: s.t - 100 }));
+  buf.push(s);
+  while (buf.length > 2 && buf[0].t < s.t - 1500) buf.shift();
+}
+function sampleSnap(buf, at) {
+  const first = buf[0], last = buf[buf.length - 1];
+  if (at >= last.t) return last;
+  if (at <= first.t) return first;
+  for (let i = buf.length - 1; i > 0; i--) {
+    const a = buf[i - 1], b = buf[i];
+    if (a.t <= at && at <= b.t) { const k = (at - a.t) / (b.t - a.t || 1); return { x: lerp(a.x, b.x, k), z: lerp(a.z, b.z, k), dir: b.dir, anim: b.anim, mv: b.mv }; }
+  }
+  return last;
+}
+
+// ============================================================================ chat
+function addChat(text, cls) {
+  const log = $('chatLog');
+  const d = el('div', cls ? { class: cls } : {});
+  if (typeof text === 'string') d.textContent = text; else d.append(text);
+  log.append(d);
+  while (log.children.length > 60) log.firstChild.remove();
+  log.scrollTop = log.scrollHeight;
+}
+function onChat(id, text) {
+  const name = id === selfId ? ch.name : (remotes.get(id) || {}).name || 'Someone';
+  addChat(el('span', {}, el('b', {}, name + ': '), text));
+  const av = id === selfId ? player.avatar : (remotes.get(id) || {}).avatar;
+  if (av) {
+    if (av.userData.bubble) av.remove(av.userData.bubble);
+    const b = makeLabel(text.length > 38 ? text.slice(0, 37) + '…' : text, '#ffffff');
+    b.position.y = 4.1; av.add(b); av.userData.bubble = b;
+    setTimeout(() => { if (av.userData.bubble === b) { av.remove(b); av.userData.bubble = null; } }, 5500);
+  }
+}
+$('chatInput').addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Enter') {
+    const v = $('chatInput').value.trim();
+    $('chatInput').value = '';
+    $('chatInput').blur();
+    if (!v || !socket) return;
+    if (v.startsWith('/visit ')) socket.emit('house_visit', { name: v.slice(7) });
+    else if (v === '/home') socket.emit('house_enter');
+    else if (v === '/leave') socket.emit('house_leave');
+    else socket.emit('chat', v);
+  }
+  if (e.key === 'Escape') $('chatInput').blur();
+});
+$('btnChat').onclick = () => { $('chat').classList.toggle('closed'); if (!$('chat').classList.contains('closed')) $('chatInput').focus(); };
+
+// ============================================================================ character updates
+function onCharacter(old) {
+  if (!ch) return;
+  if (player.avatar && lookKey(ch.look) !== player.lookKey) rebuildSelf();
+  const mx = W.maxHp(ch.level);
+  $('meName').textContent = ch.name;
+  $('meLevel').textContent = `Lv ${ch.level}`;
+  $('meSchool').textContent = (W.SCHOOLS[ch.school] || {}).name ? W.SCHOOLS[ch.school].name[0] : '?';
+  $('meSchool').style.background = schoolColor(ch.school);
+  setBar('meHp', ch.hp / mx);
+  $('meHp').title = `${ch.hp} / ${mx} health`;
+  setBar('meXp', ch.level >= W.MAX_LEVEL ? 1 : ch.xp / W.xpToNext(ch.level));
+  $('gold').textContent = ch.gold;
+  $('ap').textContent = ch.ap;
+  $('btnBook').hidden = false;
+  renderQuests();
+  for (const [id, m] of Object.entries(sigilMeshes)) { const t = !!ch.taken[id]; m.ring.visible = !t; m.light.visible = !t; }
+  for (const [id, m] of Object.entries(sphereMeshes)) m.visible = !ch.taken[id];
+  shrineBook.visible = !ch.hasBook;
+  npcMeshes.maren.visible = ch.faction !== 'free';
+  npcMeshes.ilsa.visible = ch.faction === 'free';
+  if (!$('bookWin').hidden) renderBook();
+  if (!$('shopWin').hidden && currentShop) renderShop();
+  if (old && !old.hasBook && ch.hasBook) toast('Your Book is awake. Walk into a wild monster to duel it.', 4200);
+}
+function questTarget(step) {
+  if (!step) return null;
+  if (step.npc) { const n = W.NPCS[step.npc]; return { x: n.x, z: n.z, npc: step.npc }; }
+  if (step.obj) { const o = W.OBJECTS[step.obj]; return { x: o.x, z: o.z }; }
+  if (step.event === 'win:valewyrm') return { x: W.LAKE.x, z: W.LAKE.z };
+  return null;
+}
+let beamTarget = null;
+function renderQuests() {
+  const box = $('quests'); box.innerHTML = '';
+  beamTarget = null;
+  for (const m of Object.values(npcMeshes)) m.userData.questMark.visible = false;
+  const ids = Object.keys(ch.quests).sort((a, b) => (W.QUESTS[b].main ? 1 : 0) - (W.QUESTS[a].main ? 1 : 0));
+  for (const qid of ids.slice(0, 3)) {
+    const q = W.QUESTS[qid], st = ch.quests[qid], step = q.steps[st.step];
+    if (!step) continue;
+    const tgt = questTarget(step);
+    if (tgt && !beamTarget) beamTarget = tgt;
+    if (tgt && tgt.npc && npcMeshes[tgt.npc]) npcMeshes[tgt.npc].userData.questMark.visible = true;
+    const prog = step.count ? `${st.n}/${step.count}` : '';
+    box.append(el('div', { class: 'q' }, el('b', {}, q.title.toUpperCase(), el('span', { 'data-dist': qid }, prog)), el('div', {}, step.text)));
+  }
+  // Offerable quests get a mark too
+  for (const [qid, q] of Object.entries(W.QUESTS)) {
+    if (q.main || ch.quests[qid] || ch.done[qid] || !npcMeshes[q.giver]) continue;
+    if (q.faction && q.faction !== ch.faction) continue;
+    if (q.needBook && !ch.hasBook) continue;
+    npcMeshes[q.giver].userData.questMark.visible = true;
+  }
+  box.hidden = !ids.length || mode === 'duel' || zone !== 'world';
+}
+
+// ============================================================================ dialogue
+let dlgAdvance = null;
+async function runDialog(d) {
+  if (mode === 'duel') return;
+  const prev = mode === 'dialog' ? 'explore' : mode;
+  mode = 'dialog';
+  setExploreUI(false);
+  const lines = d.lines || [];
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    const last = i === lines.length - 1;
+    $('dialog').hidden = false;
+    $('dlgWho').textContent = ln.who || '';
+    $('dlgWho').className = 'who' + (ln.villain ? ' villain' : '');
+    inkSkyTarget = ln.villain ? 1 : 0;
+    $('dlgLine').textContent = ln.text;
+    const box = $('dlgChoices'); box.innerHTML = '';
+    const choices = last && d.choices ? d.choices : null;
+    $('dlgMore').hidden = !!choices;
+    $('dlgMore').textContent = IS_TOUCH ? 'Tap to continue' : 'Click or press E to continue';
+    const value = await new Promise((res) => {
+      if (choices) { dlgAdvance = null; for (const c of choices) box.append(el('button', { onclick: (e) => { e.stopPropagation(); res(c.value); } }, c.label)); }
+      else dlgAdvance = () => res(null);
     });
+    if (choices) socket.emit('dialog_choice', { npc: d.npc, value });
   }
+  dlgAdvance = null;
+  inkSkyTarget = 0;
+  $('dialog').hidden = true;
+  if (mode === 'dialog') { mode = prev === 'boot' ? 'explore' : prev; if (mode === 'explore') setExploreUI(true); }
+  if (pendingChapter) { const f = pendingChapter; pendingChapter = null; showBanner('Chapter I Complete', [`You sided with the ${f === 'free' ? 'Free Wizards' : 'Inkbound'}.`, 'Your new quest is in the tracker. The vale stays open: keep exploring, levelling and collecting.'], 7000); }
+}
+$('dialog').addEventListener('click', () => { if (dlgAdvance) dlgAdvance(); });
+let pendingChapter = null;
+let bannerTimer = 0;
+function showBanner(title, lines, ms = 4000, extra) {
+  const b = $('banner'); b.innerHTML = '';
+  b.append(el('h2', {}, title), ...lines.map((l) => el('p', {}, l)));
+  if (extra) b.append(extra);
+  b.hidden = false;
+  clearTimeout(bannerTimer);
+  if (ms) bannerTimer = setTimeout(() => { b.hidden = true; }, ms);
+}
 
-  function animateWizard(w, moving, t, dt) {
-    const ud = w.userData;
-    const target = moving ? 1 : 0;
-    ud.walk = (ud.walk || 0) + (target - (ud.walk || 0)) * Math.min(dt * 8, 1);
-    ud.body.position.y = Math.abs(Math.sin(t * 9 + ud.phase)) * 0.18 * ud.walk + Math.sin(t * 1.5 + ud.phase) * 0.03;
-    ud.body.rotation.z = Math.sin(t * 9 + ud.phase) * 0.06 * ud.walk;
-    if (ud.bubble && performance.now() > ud.bubbleUntil) {
-      w.remove(ud.bubble); ud.bubble.material.map.dispose(); ud.bubble.material.dispose(); ud.bubble = null;
+// ============================================================================ input
+const keys = new Set();
+addEventListener('keydown', (e) => {
+  if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (mode === 'dialog' && (k === 'e' || k === ' ' || k === 'enter')) { if (dlgAdvance) dlgAdvance(); e.preventDefault(); return; }
+  keys.add(k);
+  if (mode === 'explore' || mode === 'place') {
+    if (k === 'e' || k === ' ') { doInteract(); e.preventDefault(); }
+    if (k === 'b') openBook();
+    if (k === 'enter') { $('chat').classList.remove('closed'); $('chatInput').focus(); e.preventDefault(); }
+  } else if (mode === 'book' && (k === 'b' || k === 'escape')) closeBook();
+  else if (mode === 'shop' && k === 'escape') closeShop();
+  if (mode === 'duel' && /^[1-5]$/.test(k)) playCard(Number(k) - 1);
+});
+addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+
+const joy = { x: 0, y: 0 }; let joyId = null;
+const stick = $('stick'), knob = $('knob');
+function moveJoy(e) {
+  const r = stick.getBoundingClientRect(), max = r.width / 2 - 26;
+  let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  const len = Math.hypot(dx, dy);
+  if (len > max) { dx = (dx / len) * max; dy = (dy / len) * max; }
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  if (Math.min(len, max) / max < 0.15) { joy.x = joy.y = 0; } else { joy.x = dx / max; joy.y = dy / max; }
+}
+function releaseJoy() { joyId = null; joy.x = joy.y = 0; knob.style.transform = ''; }
+stick.addEventListener('pointerdown', (e) => { e.preventDefault(); joyId = e.pointerId; stick.setPointerCapture(joyId); moveJoy(e); });
+stick.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) moveJoy(e); });
+stick.addEventListener('pointerup', releaseJoy); stick.addEventListener('pointercancel', releaseJoy);
+
+let camYaw = Math.PI, camPitch = 0.34, camDist = 9, dragId = null, lastDrag = null;
+canvas.addEventListener('pointerdown', (e) => { dragId = e.pointerId; lastDrag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(dragId); $('chatInput').blur(); });
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== dragId || mode === 'duel') return;
+  camYaw -= (e.clientX - lastDrag.x) * 0.006;
+  camPitch = clamp(camPitch + (e.clientY - lastDrag.y) * 0.004, 0.06, 1.15);
+  lastDrag = { x: e.clientX, y: e.clientY };
+});
+const endDrag = (e) => { if (e.pointerId === dragId) dragId = null; };
+canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('wheel', (e) => { camDist = clamp(camDist + Math.sign(e.deltaY) * 0.8, 4, 18); }, { passive: true });
+
+// ============================================================================ interacting
+let nearAct = null;
+const pickupSent = new Set();
+function interactables() {
+  const list = [];
+  if (zone !== 'world') {
+    const h = W.HOUSES[houseState ? houseState.type : 'cottage'];
+    list.push({ label: 'Leave the house', x: 0, z: h.d / 2 - 0.6, r: 2.4, act: () => socket.emit('house_leave') });
+    return list;
+  }
+  for (const [id, n] of Object.entries(W.NPCS)) {
+    if (!npcMeshes[id].visible) continue;
+    list.push({ label: `Talk to ${n.name}`, x: n.x, z: n.z, r: 4, act: () => socket.emit('talk', { npc: id }) });
+  }
+  const step = ch.quests.main1 ? W.QUESTS.main1.steps[ch.quests.main1.step] : null;
+  for (const [id, o] of Object.entries(W.OBJECTS)) {
+    if (o.sigil && ch.taken[id]) continue;
+    let label = o.name;
+    if (id === 'shrine_book') label = step && step.obj === 'shrine_book' ? 'Take the Book of Summoning' : 'Examine the pedestal';
+    if (id === 'hearth') label = 'Rest by the hearth';
+    if (id === 'housedoor') label = 'Enter your house';
+    if (id === 'sleeper') label = 'Study the Sleeper';
+    if (o.sigil) label = 'Touch the sigil stone';
+    list.push({ label, x: o.x, z: o.z, r: id === 'sleeper' ? 40 : o.r, act: () => socket.emit('interact', { id }) });
+  }
+  if (ch.hasBook) {
+    for (const r of rings.values()) list.push({ label: 'Join the duel', x: r.x, z: r.z, r: 10, act: () => socket.emit('join_duel', { duelId: r.id }) });
+    for (const m of mobs.values()) {
+      if (m.gone || [...rings.values()].some((r) => r.mobId === m.id)) continue;
+      if (m.sp === 'inkshade' && ch.faction === 'inkbound') continue;
+      list.push({ label: `Duel ${W.SPECIES[m.sp].name}`, x: m.mesh.position.x, z: m.mesh.position.z, r: 3.2, act: () => socket.emit('engage', { mobId: m.id }) });
     }
   }
-
-  // Heading in server space (degrees, atan2(dy, dx)) -> model rotation (model faces +Z)
-  const headingToRotY = (deg) => Math.PI / 2 - deg * Math.PI / 180;
-  function lerpAngle(a, b, t) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
-
-  // ------------------------------------------------------------------ input
-  const keys = new Set();
-  const chatInput = $('chatInput');
-  addEventListener('keydown', (e) => {
-    if (document.activeElement === chatInput || document.activeElement === $('nameInput')) return;
-    keys.add(e.key.toLowerCase());
-    if (e.key === 'Enter') { chatInput.focus(); e.preventDefault(); }
-  });
-  addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-  addEventListener('blur', () => keys.clear());
-
-  // Joystick
-  const stick = $('stick'), knob = $('knob');
-  const joy = { x: 0, y: 0 };
-  let joyPointer = null;
-  function moveJoy(e) {
-    const r = stick.getBoundingClientRect(), max = r.width / 2 - 29;
-    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-    const len = Math.hypot(dx, dy);
-    if (len > max) { dx = dx / len * max; dy = dy / len * max; }
-    knob.style.transform = `translate(${dx}px, ${dy}px)`;
-    if (Math.min(len, max) / max < 0.15) { joy.x = 0; joy.y = 0; } else { joy.x = dx / max; joy.y = dy / max; }
+  return list;
+}
+function updateInteract() {
+  nearAct = null; let best = 1e9;
+  for (const it of interactables()) {
+    const d = Math.hypot(it.x - player.x, it.z - player.z);
+    if (d < it.r && d < best) { best = d; nearAct = it; }
   }
-  function releaseJoy() { joyPointer = null; joy.x = 0; joy.y = 0; knob.style.transform = 'translate(0,0)'; }
-  stick.addEventListener('pointerdown', (e) => { e.preventDefault(); chatInput.blur(); joyPointer = e.pointerId; stick.setPointerCapture(joyPointer); moveJoy(e); });
-  stick.addEventListener('pointermove', (e) => { if (e.pointerId === joyPointer) moveJoy(e); });
-  stick.addEventListener('pointerup', releaseJoy);
-  stick.addEventListener('pointercancel', releaseJoy);
-
-  // Drag anywhere else to orbit the camera
-  let camYaw = 0, camPitch = 0.35, dragPointer = null, lastDrag = null;
-  canvas.addEventListener('pointerdown', (e) => { chatInput.blur(); dragPointer = e.pointerId; lastDrag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(dragPointer); $('help').hidden = true; });
-  canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== dragPointer) return;
-    camYaw -= (e.clientX - lastDrag.x) * 0.006;
-    camPitch = Math.max(0.08, Math.min(1.2, camPitch + (e.clientY - lastDrag.y) * 0.004));
-    lastDrag = { x: e.clientX, y: e.clientY };
-  });
-  const endDrag = (e) => { if (e.pointerId === dragPointer) dragPointer = null; };
-  canvas.addEventListener('pointerup', endDrag);
-  canvas.addEventListener('pointercancel', endDrag);
-
-  // ------------------------------------------------------------------ networking
-  const net = new GameNetwork();
-  const me = { x: 2000, y: 2000, dir: 0, anim: 0, name: '', color: '#8f7bff' };
-  let myWizard = null;
-  const wizards = new Map(); // remote id -> wizard group
-
-  function addLog(text, cls) {
-    const log = $('log'), div = document.createElement('div');
-    div.textContent = text;
-    if (cls) div.className = cls;
-    log.appendChild(div);
-    while (log.children.length > 40) log.firstChild.remove();
-    log.scrollTop = log.scrollHeight;
-  }
-
-  net.on('ready', ({ self }) => {
-    Object.assign(me, self);
-    if (myWizard) { scene.remove(myWizard); disposeWizard(myWizard); }
-    myWizard = makeWizard(me.color, me.name, true);
-    scene.add(myWizard);
-    // Start facing the keystone
-    camYaw = Math.atan2(CENTER - me.x * SCALE, CENTER - me.y * SCALE);
-    myWizard.rotation.y = camYaw;
-    $('netDot').classList.add('on');
-    addLog(`You entered the realm as ${me.name}.`, 'sys');
-  });
-  net.on('player_joined', (p) => addLog(`${p.name} entered the realm.`, 'sys'));
-  net.on('player_left', (p) => {
-    addLog(`${p.name} left.`, 'sys');
-    const w = wizards.get(p.id);
-    if (w) { scene.remove(w); disposeWizard(w); wizards.delete(p.id); }
-  });
-  net.on('chat', (m) => {
-    addLog(`${m.name}: ${m.text}`);
-    const w = m.isSelf ? myWizard : wizards.get(m.id);
-    if (w) showBubble(w, m.text);
-  });
-  net.on('correction', ({ x, y }) => { me.x = x; me.y = y; });
-  net.on('disconnected', () => { $('netDot').classList.remove('on'); addLog('Connection lost. Reconnecting…', 'sys'); });
-
-  chatInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { net.sendChat(chatInput.value); chatInput.value = ''; chatInput.blur(); }
-    if (e.key === 'Escape') chatInput.blur();
-  });
-
-  $('joinForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = $('joinBtn');
-    btn.disabled = true; btn.textContent = 'Opening the portal…';
-    $('joinError').textContent = '';
-    try {
-      await net.connect($('nameInput').value);
-      $('join').remove();
-    } catch (err) {
-      btn.disabled = false; btn.textContent = 'Enter';
-      $('joinError').textContent = err.message === 'Server is full.' ? 'The realm is full right now. Try again soon.' : `Couldn't connect: ${err.message}`;
+  const b = $('btnAct');
+  b.hidden = !nearAct || mode !== 'explore';
+  if (nearAct) b.textContent = (IS_TOUCH ? '' : '[E] ') + nearAct.label;
+  if (zone === 'world' && ch) {
+    for (const s of W.SPHERES) {
+      if (ch.taken[s.id] || pickupSent.has(s.id)) continue;
+      if (Math.hypot(s.x - player.x, s.z - player.z) < 1.8) { pickupSent.add(s.id); socket.emit('pickup', { id: s.id }); particles.burst(sphereMeshes[s.id].position, 0x93b8ff, 36, 5, 2); setTimeout(() => pickupSent.delete(s.id), 3000); }
     }
+  }
+}
+function doInteract() { if (mode === 'place') return; if (nearAct && mode === 'explore') nearAct.act(); }
+$('btnAct').onclick = doInteract;
+$('btnBook').onclick = () => { if (mode === 'explore' || mode === 'place') openBook(); };
+
+// ============================================================================ houses
+function setZone(z) {
+  zone = z;
+  const inHouse = z !== 'world';
+  worldGroup.visible = !inHouse;
+  houseGroup.visible = inHouse;
+  if (!inHouse) { houseState = null; clearHouse(); }
+  for (const r of remotes.values()) { r.avatar.visible = r.zone === zone; if (r.pet) r.pet.visible = r.zone === zone; }
+  if (ch) renderQuests();
+  if (mode === 'place' && !inHouse) cancelPlace();
+}
+function clearHouse() { for (const c of [...houseGroup.children]) { houseGroup.remove(c); disposeTree(c); } houseItems = []; }
+function onHouseState(st) {
+  if (!st) { setZone('world'); return; }
+  houseState = st;
+  if (zone !== 'house:' + st.owner) setZone('house:' + st.owner);
+  clearHouse();
+  const h = W.HOUSES[st.type];
+  const g = new THREE.Group(); houseGroup.add(g);
+  const floor = mesh(new THREE.BoxGeometry(h.w, 0.2, h.d), std(h.floor), false); floor.position.y = -0.1; floor.receiveShadow = true; g.add(floor);
+  for (let i = -h.w / 2 + 1; i < h.w / 2; i += 1.2) add(g, new THREE.BoxGeometry(0.04, 0.01, h.d), std('#4a3426'), i, 0.005, 0);
+  const wallM = std(h.wall), H = st.type === 'tower' ? 6 : 4.2;
+  const walls = [[0, -h.d / 2, h.w, 0.3], [0, h.d / 2, h.w, 0.3], [-h.w / 2, 0, 0.3, h.d], [h.w / 2, 0, 0.3, h.d]];
+  walls.forEach(([x, z, w, d], i) => { const m = add(g, new THREE.BoxGeometry(w, H, d), wallM, x, H / 2, z); m.receiveShadow = true; if (i === 1) m.visible = false; });
+  for (let i = 0; i < 3; i++) add(g, new THREE.BoxGeometry(1.2, 1.4, 0.05), glow('#ffd9a8', 0.8), -h.w / 3 + (i * h.w) / 3, 2.4, -h.d / 2 + 0.18);
+  for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(0.05, 1.4, 1.2), glow('#ffd9a8', 0.8), (h.w / 2 - 0.18) * sx, 2.4, 0);
+  add(g, new THREE.BoxGeometry(1.4, 2.4, 0.1), glow('#f5d76e', 0.9), 0, 1.2, h.d / 2 - 0.1);
+  for (const [x, z] of [[-h.w / 4, -h.d / 4], [h.w / 4, h.d / 4]]) { const l = new THREE.PointLight('#ffcf9a', 1.4, Math.max(h.w, h.d), 2); l.position.set(x, H - 0.6, z); g.add(l); }
+  const title = makeLabel(`${st.ownerName}'s ${h.name}`, '#f5d76e'); title.position.set(0, H + 0.6, -h.d / 2 + 0.5); g.add(title);
+  st.items.forEach((it, i) => {
+    const f = buildFurniture(it.f);
+    f.position.set(it.x, 0, it.z); f.rotation.y = (it.r * Math.PI) / 4;
+    g.add(f); houseItems.push(f);
   });
+  if (!$('bookWin').hidden) renderBook();
+}
 
-  // ------------------------------------------------------------------ main loop
-  const clock = new THREE.Clock();
-  const camTarget = new THREE.Vector3(CENTER, 0, CENTER);
+let placing = null;
+function startPlace(f, moveIndex) {
+  if (zone !== 'house:' + (ch && houseOwnerSelf())) return toast('Go home first (Book → House → Go home).');
+  closeBook();
+  placing = { f, r: 0, i: moveIndex, ghost: buildFurniture(f) };
+  if (moveIndex !== undefined && houseState.items[moveIndex]) { placing.r = houseState.items[moveIndex].r; if (houseItems[moveIndex]) houseItems[moveIndex].visible = false; }
+  placing.ghost.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.55; } });
+  houseGroup.add(placing.ghost);
+  $('placeName').textContent = W.FURNITURE[f].name;
+  $('placebar').hidden = false;
+  mode = 'place';
+  setExploreUI(true);
+}
+function houseOwnerSelf() { return houseState && zone === 'house:' + houseState.owner && houseState.ownerName === ch.name ? houseState.owner : '__none__'; }
+function placeSpot() { return { x: player.x + Math.sin(player.dir) * 2, z: player.z + Math.cos(player.dir) * 2 }; }
+function cancelPlace() {
+  if (!placing) return;
+  houseGroup.remove(placing.ghost); disposeTree(placing.ghost);
+  if (placing.i !== undefined && houseItems[placing.i]) houseItems[placing.i].visible = true;
+  placing = null; $('placebar').hidden = true;
+  if (mode === 'place') mode = 'explore';
+}
+$('placeRot').onclick = () => { if (placing) placing.r = (placing.r + 1) % 8; };
+$('placeCancel').onclick = cancelPlace;
+$('placeOk').onclick = () => {
+  if (!placing) return;
+  const p = placeSpot();
+  if (placing.i !== undefined) socket.emit('house_move', { i: placing.i, x: p.x, z: p.z, r: placing.r });
+  else socket.emit('house_place', { f: placing.f, x: p.x, z: p.z, r: placing.r });
+  houseGroup.remove(placing.ghost); placing = null; $('placebar').hidden = true; mode = 'explore';
+};
 
-  function frame() {
-    const dt = Math.min(clock.getDelta(), 0.1);
-    const t = clock.elapsedTime;
+// ============================================================================ the Book
+const TABS = ['Character', 'Spells', 'Summons', 'Wardrobe', 'House', 'Quests', 'Bestiary'];
+let bookTab = 'Character';
+function openBook() {
+  if (!ch) return;
+  if (mode === 'place') cancelPlace();
+  mode = 'book'; setExploreUI(false);
+  renderBook(); $('bookWin').hidden = false;
+}
+function closeBook() { $('bookWin').hidden = true; if (mode === 'book') { mode = 'explore'; setExploreUI(true); } }
+$('bookClose').onclick = closeBook;
+$('bookWin').addEventListener('click', (e) => { if (e.target.id === 'bookWin') closeBook(); });
 
-    // Movement relative to the camera
-    let fwd = 0, side = 0;
+function miniCard(key, extra = '') {
+  const c = W.cardInfo(key, ch);
+  if (!c) return el('div');
+  const col = c.school === 'summon' ? W.RANKS[c.rank] : c.school === 'any' ? '#2b1e14' : schoolColor(c.school);
+  return el('div', { class: 'card', style: `--sc:${col};width:auto;min-height:0` },
+    el('span', { class: 'cost' }, ...Array.from({ length: c.pips }, () => el('i'))),
+    el('span', { class: 'cn' }, c.name + extra),
+    el('span', { class: 'cs' }, c.school === 'any' ? 'Book' : c.school === 'summon' ? `Summon · ${c.pips} pips` : `${W.SCHOOLS[c.school].name} · ${c.pips} pips`),
+    el('span', { class: 'cd' }, c.text));
+}
+function renderBook() {
+  const tabs = $('bookTabs'); tabs.innerHTML = '';
+  for (const t of TABS) tabs.append(el('button', { class: t === bookTab ? 'on' : '', onclick: () => { bookTab = t; renderBook(); } }, t));
+  const P = $('bookPages'); P.innerHTML = '';
+  const L = el('div', { class: 'pg' }), R = el('div', { class: 'pg' });
+  P.append(L, R);
+  const emit = (ev, data) => socket.emit(ev, data);
+
+  if (bookTab === 'Character') {
+    const s = W.SCHOOLS[ch.school];
+    L.append(el('h3', {}, ch.name),
+      el('p', {}, `Level ${ch.level} ${s.name} wizard${ch.faction ? ` of the ${ch.faction === 'free' ? 'Free Wizards' : 'Inkbound'}` : ''}.`),
+      el('div', { class: 'entry' },
+        el('div', { class: 's' }, `Health ${ch.hp} / ${W.maxHp(ch.level)}`),
+        el('div', { class: 's' }, ch.level >= W.MAX_LEVEL ? 'Max level' : `Experience ${ch.xp} / ${W.xpToNext(ch.level)} to level ${ch.level + 1}`),
+        el('div', { class: 's' }, `Gold ${ch.gold} · AP spheres ${ch.ap} · Summon slots ${ch.team.length}/${W.slots(ch)}`),
+        el('div', { class: 's' }, `Duels won ${ch.wins} · Monsters bound ${ch.binds}`)),
+      el('h4', {}, 'YOUR SCHOOL'), el('p', {}, `${s.blurb} Spells land ${Math.round(s.accuracy * 100)}% of the time.`));
+    R.append(el('h3', {}, 'How duels work'),
+      el('p', {}, 'Walk into a wild monster to start a duel. Each round, pick one card. Spells cost pips; everyone gains a pip every round, up to 7.'),
+      el('p', {}, 'Summon cards call a bound monster to fight beside you. It attacks every round until it falls.'),
+      el('p', {}, 'Bring a monster under 40% health, then play Bind to add it to your Book. Other wizards can walk into your circle to help.'),
+      el('h4', {}, 'ACCOUNT'), el('div', { class: 'row' }, el('button', { class: 'btn-line', onclick: logout }, 'Log out')));
+  }
+  if (bookTab === 'Spells') {
+    if (!ch.hasBook) L.append(el('p', {}, 'Your Book is still sleeping in the Sunken Shrine. Your spells wake with it.'));
+    const deck = W.deckFor(ch), counts = {};
+    for (const k of deck) counts[k] = (counts[k] || 0) + 1;
+    L.append(el('h3', {}, 'Your deck'), el('p', {}, `${deck.length} cards. Five are drawn into your hand each duel round.`), el('div', { class: 'deck' }, ...Object.entries(counts).map(([k, n]) => miniCard(k, n > 1 ? ` ×${n}` : ''))));
+    const locked = Object.entries(W.CARDS).filter(([, c]) => c.school === ch.school && ch.level < (c.lvl || 1));
+    R.append(el('h3', {}, 'Spells to come'), ...(locked.length ? locked.map(([k, c]) => el('div', { class: 'entry' }, el('div', { class: 'h' }, el('b', {}, c.name)), el('div', { class: 's' }, `Unlocks at level ${c.lvl} · ${c.pips} pips · ${c.text}`))) : [el('p', {}, 'You know every spell of your school.')]));
+  }
+  if (bookTab === 'Summons') {
+    const row = (s, where) => {
+      const sp = W.SPECIES[s.sp], st = W.summonStats(s);
+      const up = s.up || {};
+      return el('div', { class: 'entry' },
+        el('div', { class: 'h' }, rankBadge(sp.rank), el('b', {}, sp.name), s.hc ? el('em', {}, 'HARDCORE PACT') : null),
+        el('div', { class: 's' }, `${st.hp} health · hits ${st.dmg[0]}–${st.dmg[1]} · ${sp.pips} pips to summon`),
+        el('div', { class: 'row' },
+          ...W.UPGRADES.map((u) => el('button', { class: 'btn-line', disabled: (up[u.key] || 0) >= u.max || ch.ap < u.cost, title: u.desc, onclick: () => emit('upgrade', { uid: s.uid, key: u.key }) }, `${u.name} ${up[u.key] || 0}/${u.max} · ${u.cost} AP`)),
+          where === 'team' && ch.team.length > 1 ? el('button', { class: 'btn-line', onclick: () => emit('store', { uid: s.uid }) }, 'Store') : null,
+          where === 'archive' ? el('button', { class: 'btn-line', onclick: () => emit('swap', { uid: s.uid }) }, ch.team.length >= W.slots(ch) ? `Swap in for ${W.SPECIES[ch.team[ch.team.length - 1].sp].name}` : 'Add to team') : null,
+          where === 'archive' ? el('button', { class: 'btn-line', onclick: () => emit('release', { uid: s.uid }) }, 'Release') : null));
+    };
+    L.append(el('h3', {}, 'Team'), el('p', {}, `${ch.team.length} of ${W.slots(ch)} slots. Each team summon puts one summon card in your deck. You have ${ch.ap} AP.`), ...ch.team.map((s) => row(s, 'team')));
+    R.append(el('h3', {}, 'Stored in the Book'), ...(ch.archive.length ? ch.archive.map((s) => row(s, 'archive')) : [el('p', {}, 'Bind more monsters to fill these pages. Slots grow at levels 4 and 8 and from sigil stones.')]));
+  }
+  if (bookTab === 'Wardrobe') {
+    for (const slot of W.COSMETIC_SLOTS) {
+      const items = Object.entries(W.COSMETICS).filter(([, c]) => c.slot === slot);
+      const box = el('div', { class: 'grid2' });
+      for (const [id, c] of items) {
+        const owned = ch.wardrobe.includes(id), on = ch.look[slot] === id;
+        box.append(el('button', { class: 'tile' + (on ? ' on' : ''), disabled: !owned, onclick: () => emit('equip', { id }) },
+          el('b', {}, c.name), el('span', {}, on ? 'Wearing' : owned ? 'Tap to wear' : c.cost ? `${c.cost} gold at Pell's` : c.from || 'Locked')));
+      }
+      (['hat', 'robe', 'staff'].includes(slot) ? L : R).append(el('h4', {}, slot === 'back' ? 'BACK' : slot.toUpperCase() + (slot === 'mount' ? ` (×${W.MOUNT_SPEED} speed)` : 'S')), box);
+    }
+    for (const [part, label] of [['robeColor', 'Robe dye'], ['trimColor', 'Trim dye'], ['hatColor', 'Hat dye']]) {
+      L.append(el('h4', {}, `${label.toUpperCase()} · ${W.DYE_COST} GOLD`), el('div', { class: 'swatches' }, ...W.DYES.map((c) => el('button', { class: 'sw' + (ch.look[part] === c ? ' on' : ''), style: `background:${c}`, 'aria-label': `${label} ${c}`, onclick: () => emit('dye', { part, color: c }) }))));
+    }
+  }
+  if (bookTab === 'House') {
+    const h = W.HOUSES[ch.house.type], inOwn = zone === 'house:' + houseOwnerSelf() && houseOwnerSelf() !== '__none__';
+    L.append(el('h3', {}, h.name), el('p', {}, h.blurb),
+      el('div', { class: 'row' },
+        zone === 'world' ? el('button', { class: 'btn-ink', onclick: () => { emit('house_enter'); closeBook(); } }, 'Go home') : el('button', { class: 'btn-ink', onclick: () => { emit('house_leave'); closeBook(); } }, 'Leave house')),
+      el('h4', {}, 'VISIT A FRIEND'),
+      ...(remotes.size ? [...remotes.values()].map((r) => el('div', { class: 'row' }, el('span', { style: 'flex:1;font:16px var(--book)' }, `${r.name} · Lv ${r.level}`), el('button', { class: 'btn-line', onclick: () => { emit('house_visit', { name: r.name }); closeBook(); } }, 'Visit'))) : [el('p', {}, 'No one else is online right now.')]));
+    const storage = Object.entries(ch.furniture).filter(([, n]) => n > 0);
+    R.append(el('h3', {}, 'Furniture'),
+      el('p', {}, inOwn ? 'Walk to a spot, then Place. Pieces appear two steps in front of you.' : 'Go home to decorate. Brann in Emberhollow sells more.'),
+      el('h4', {}, 'IN STORAGE'),
+      ...(storage.length ? storage.map(([f, n]) => el('div', { class: 'row' }, el('span', { style: 'flex:1;font:16px var(--book)' }, `${W.FURNITURE[f].name} ×${n}`), el('button', { class: 'btn-line', disabled: !inOwn, onclick: () => startPlace(f) }, 'Place'))) : [el('p', {}, 'Nothing in storage.')]),
+      el('h4', {}, 'PLACED'),
+      ...(ch.house.items.length ? ch.house.items.map((it, i) => el('div', { class: 'row' }, el('span', { style: 'flex:1;font:16px var(--book)' }, W.FURNITURE[it.f].name), el('button', { class: 'btn-line', disabled: !inOwn, onclick: () => startPlace(it.f, i) }, 'Move'), el('button', { class: 'btn-line', disabled: !inOwn, onclick: () => emit('house_remove', { i }) }, 'Pick up'))) : [el('p', {}, 'Your house is empty.')]));
+  }
+  if (bookTab === 'Quests') {
+    L.append(el('h3', {}, 'Active'));
+    const act = Object.keys(ch.quests);
+    if (!act.length) L.append(el('p', {}, 'No quests right now. Look for people with a gold mark above their heads.'));
+    for (const qid of act) { const q = W.QUESTS[qid], st = ch.quests[qid], step = q.steps[st.step]; L.append(el('div', { class: 'entry' }, el('div', { class: 'h' }, el('b', {}, q.title)), el('div', { class: 's' }, step.text + (step.count ? ` (${st.n}/${step.count})` : '')), el('div', { class: 's' }, `Reward: ${q.reward.xp} XP, ${q.reward.gold} gold${q.reward.cosmetic ? ', ' + W.COSMETICS[q.reward.cosmetic].name : ''}`))); }
+    R.append(el('h3', {}, 'Completed'), ...(Object.keys(ch.done).length ? Object.keys(ch.done).map((q) => el('div', { class: 'entry' }, el('b', { style: 'font:16px var(--book)' }, W.QUESTS[q].title))) : [el('p', {}, 'None yet.')]));
+  }
+  if (bookTab === 'Bestiary') {
+    const grid = el('div', { class: 'grid2' });
+    for (const id of W.BESTIARY) { const sp = W.SPECIES[id], seen = !!ch.seen[id]; grid.append(el('div', { class: 'tile', title: seen ? sp.lore : '' }, el('b', { style: 'display:flex;gap:6px;align-items:center' }, rankBadge(sp.rank, seen), seen ? sp.name : 'Unseen'), el('span', {}, seen ? sp.lore : 'Duel it to learn more.'))); }
+    grid.append(el('div', { class: 'tile' }, el('b', { style: 'display:flex;gap:6px;align-items:center' }, rankBadge('S', !!ch.seen.sleeper), ch.seen.sleeper ? 'The Sleeper' : 'Something on the north rim'), el('span', {}, ch.seen.sleeper ? 'A rank S colossus. It does not wake. Not yet.' : 'Look north from the Shrine.')));
+    L.className = 'pg full'; R.remove();
+    L.append(el('h3', {}, 'Bestiary'), el('p', {}, 'Ranks run F, E, D, C, B, A, S. Higher ranks are rarer and harder to bind.'), grid);
+  }
+}
+
+// ============================================================================ shops
+let currentShop = null;
+function openShop(shop) { currentShop = shop; mode = 'shop'; setExploreUI(false); renderShop(); $('shopWin').hidden = false; }
+function closeShop() { $('shopWin').hidden = true; currentShop = null; if (mode === 'shop') { mode = 'explore'; setExploreUI(true); } }
+$('shopWin').addEventListener('click', (e) => { if (e.target.id === 'shopWin') closeShop(); });
+function renderShop() {
+  const b = $('shopBody'); b.innerHTML = '';
+  const item = (name, desc, label, disabled, onclick) => el('div', { class: 'item' }, el('div', {}, el('b', {}, name), el('span', {}, desc)), el('button', { class: 'btn-ink', disabled, onclick }, label));
+  b.append(el('button', { class: 'close', onclick: closeShop, 'aria-label': 'Close' }, '×'));
+  if (currentShop === 'vesk') {
+    b.append(el('h2', {}, 'Vesk the Smith'), el('p', {}, `"No questions, no Archivist. Gold only." You have ${ch.gold} gold.`));
+    for (const s of W.SHOP) { const sold = s.once && ch.taken[s.once]; b.append(item(s.name, s.desc, sold ? 'Sold' : `${s.cost} gold`, sold || ch.gold < s.cost, () => socket.emit('shop_buy', { item: s.id }))); }
+  }
+  if (currentShop === 'pell') {
+    b.append(el('h2', {}, 'Pell the Tailor'), el('p', {}, `Looks only, no stats. Dyes are in your Book's Wardrobe. You have ${ch.gold} gold.`));
+    for (const [id, c] of Object.entries(W.COSMETICS)) { if (!c.cost) continue; const own = ch.wardrobe.includes(id); b.append(item(c.name, `${c.slot === 'back' ? 'Back' : c.slot[0].toUpperCase() + c.slot.slice(1)}${c.slot === 'mount' ? ` · rides ×${W.MOUNT_SPEED} faster` : ''}`, own ? 'Owned' : `${c.cost} gold`, own || ch.gold < c.cost, () => socket.emit('buy_cosmetic', { id }))); }
+    b.append(el('p', {}, 'Rare looks also drop from monsters and come from quests. Check the Wardrobe page to see where.'));
+  }
+  if (currentShop === 'brann') {
+    b.append(el('h2', {}, 'Brann the Carpenter'), el('p', {}, `Furniture goes to storage; place it from the House page of your Book. You have ${ch.gold} gold.`));
+    b.append(el('h4', { style: 'font:14px var(--display);letter-spacing:.1em;color:var(--ink-soft);margin:10px 0 0' }, 'HOUSES'));
+    for (const [id, h] of Object.entries(W.HOUSES)) {
+      const owned = ch.house.owned.includes(id), current = ch.house.type === id;
+      b.append(item(h.name, `${h.blurb} ${h.w}×${h.d} m.`, current ? 'Your home' : owned ? 'Move in' : `${h.cost} gold`, current || (!owned && ch.gold < h.cost), () => socket.emit('buy_house', { type: id })));
+    }
+    b.append(el('h4', { style: 'font:14px var(--display);letter-spacing:.1em;color:var(--ink-soft);margin:10px 0 0' }, 'FURNITURE'));
+    for (const [id, f] of Object.entries(W.FURNITURE)) { if (!f.cost) continue; b.append(item(f.name, `You have ${ch.furniture[id] || 0} in storage.`, `${f.cost} gold`, ch.gold < f.cost, () => socket.emit('buy_furniture', { f: id }))); }
+  }
+}
+
+// ============================================================================ duels
+let duel = null;
+const duelQueue = [];
+let duelAnimating = false;
+const summonMeshes = new Map();
+function actorMesh(ref) {
+  if (!ref) return null;
+  if (ref.p !== undefined) return ref.p === selfId ? player.avatar : (remotes.get(ref.p) || {}).avatar;
+  if (ref.s !== undefined) return summonMeshes.get(ref.s);
+  if (ref.m) { const m = duel && mobs.get(duel.view.mob.id); return m ? m.mesh : null; }
+  return null;
+}
+function onDuelState(v) {
+  if (!duel) enterDuelUI(v);
+  if (duelAnimating || duelQueue.length) { duel.pending = v; return; }
+  applyDuelState(v);
+}
+function enterDuelUI(v) {
+  duel = { view: v, localDeadline: 0, pending: null, end: null };
+  if (mode === 'book') closeBook();
+  if (mode === 'shop') closeShop();
+  if (mode === 'place') cancelPlace();
+  $('dialog').hidden = true;
+  mode = 'duel';
+  setExploreUI(false);
+  for (const id of ['foe', 'allies', 'timer', 'hand']) $(id).hidden = false;
+  const m = mobs.get(v.mob.id);
+  if (m) { m.mesh.position.set(v.mob.pos.x, mobY(m.sp, v.mob.pos.x, v.mob.pos.z), v.mob.pos.z); m.mesh.rotation.y = Math.atan2(v.dir.x, v.dir.z); }
+  const sp = W.SPECIES[v.mob.sp];
+  floatText(`${sp.name} · Rank ${sp.rank}`, new THREE.Vector3(v.mob.pos.x, W.heightAt(v.mob.pos.x, v.mob.pos.z) + 3.4, v.mob.pos.z), 'small');
+}
+function mobY(sp, x, z) { const y = W.heightAt(x, z); return sp === 'valewyrm' ? Math.max(y, W.WATER_Y - 0.6) : y; }
+function applyDuelState(v) {
+  duel.view = v;
+  duel.localDeadline = performance.now() + (v.deadline - v.serverTime);
+  const mine = v.players.find((p) => p.id === selfId);
+  if (mine) { player.x = mine.slot.x; player.z = mine.slot.z; player.dir = Math.atan2(-v.dir.x, -v.dir.z); }
+  // Summon meshes
+  const live = new Set();
+  for (const p of v.players) for (const s of p.summons) {
+    live.add(s.sid);
+    if (!summonMeshes.has(s.sid)) spawnSummonMesh(s);
+    const m = summonMeshes.get(s.sid);
+    m.visible = !s.down;
+  }
+  for (const [sid, m] of summonMeshes) if (!live.has(sid)) { worldGroup.remove(m); summonMeshes.delete(sid); }
+  renderDuelUI();
+}
+function spawnSummonMesh(s) {
+  const m = buildMonster(s.sp);
+  m.position.set(s.pos.x, mobY(s.sp, s.pos.x, s.pos.z), s.pos.z);
+  m.rotation.y = duel ? Math.atan2(-duel.view.dir.x, -duel.view.dir.z) : 0;
+  m.userData.home = m.position.clone();
+  if (s.hc) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.03, 6, 24), glow('#e2486a', 1.4)); r.rotation.x = Math.PI / 2; r.position.y = 0.1; m.add(r); }
+  worldGroup.add(m);
+  summonMeshes.set(s.sid, m);
+  return m;
+}
+function renderDuelUI() {
+  const v = duel.view, sp = W.SPECIES[v.mob.sp];
+  $('foeRank').textContent = sp.rank; $('foeRank').style.background = W.RANKS[sp.rank];
+  $('foeName').textContent = sp.name;
+  const ratio = v.mob.hp / v.mob.maxHp;
+  const tags = [];
+  if (v.mob.ward) tags.push('Shielded'); if (v.mob.hex) tags.push('Weakened'); if (v.mob.burning) tags.push('Burning');
+  tags.push(!v.mob.bindable ? 'Unbindable' : ratio <= 0.4 ? 'Can be bound!' : `${v.mob.hp} / ${v.mob.maxHp}`);
+  $('foeTags').textContent = tags.join(' · ');
+  setBar('foeBar', ratio);
+  $('foePips').innerHTML = ''; for (let i = 0; i < 7; i++) $('foePips').append(el('i', { class: i < v.mob.pips ? 'on' : '' }));
+  const A = $('allies'); A.innerHTML = '';
+  for (const p of v.players) {
+    const box = el('div', { class: 'ally glass' + (p.down ? ' down' : '') },
+      el('div', { class: 'n' }, el('span', {}, `${p.name}${p.id === selfId ? ' (you)' : ''}`), el('em', {}, p.down ? 'Down' : p.ready ? 'Ready' : `${p.hp}`)),
+      (() => { const b = el('div', { class: 'bar' + (p.hp / p.maxHp < 0.3 ? ' low' : '') }, el('i', { style: `width:${(100 * p.hp) / p.maxHp}%` })); return b; })(),
+      el('div', { class: 'pips' }, ...Array.from({ length: 7 }, (_, i) => el('i', { class: i < p.pips ? 'on' : '' }))));
+    for (const s of p.summons) if (!s.down) box.append(el('div', { class: 'sum' }, rankBadge(W.SPECIES[s.sp].rank), el('span', {}, W.SPECIES[s.sp].name), el('div', { class: 'bar' }, el('i', { style: `width:${(100 * s.hp) / s.maxHp}%` }))));
+    A.append(box);
+  }
+  $('roundLbl').textContent = `Round ${v.round}`;
+  const you = v.you;
+  const cards = $('cards'); cards.innerHTML = '';
+  if (!you) return;
+  you.hand.forEach((c, i) => {
+    const col = c.school === 'summon' ? W.RANKS[c.rank] : c.school === 'any' ? '#2b1e14' : schoolColor(c.school);
+    let off = c.pips > you.pips || you.down || you.ready || duelAnimating;
+    let note = c.text;
+    if (c.kind === 'bind') { if (!v.mob.bindable) { off = true; note = 'Inkbound cannot be bound.'; } else if (ratio > 0.4) { off = true; note = 'Weaken it below 40% first.'; } else if (!you.bindSpace) { off = true; note = 'Your Book is full.'; } }
+    if (c.pips > you.pips) note = `Needs ${c.pips} pips (you have ${you.pips}).`;
+    const chosen = you.ready && you.choice === c.key;
+    cards.append(el('button', { class: 'card' + (chosen ? ' chosen' : ''), style: `--sc:${col}`, disabled: off && !chosen, onclick: () => playCard(i) },
+      el('span', { class: 'cost' }, ...Array.from({ length: c.pips }, () => el('i'))),
+      el('span', { class: 'cn' }, c.name),
+      el('span', { class: 'cs' }, c.school === 'any' ? 'Book' : c.school === 'summon' ? 'Summon' : W.SCHOOLS[c.school].name),
+      el('span', { class: 'cd' }, note)));
+  });
+  const waiting = v.players.filter((p) => !p.ready && !p.down).length;
+  $('handHint').textContent = duelAnimating ? 'Spells in motion…' : you.down ? 'You are down. Your allies fight on.' : you.ready ? (waiting ? `Ready. Waiting for ${waiting} more…` : 'Casting…') : `Pick a card. You have ${you.pips} pip${you.pips === 1 ? '' : 's'}.`;
+  $('btnPass').textContent = you.ready ? 'Change' : 'Pass';
+  $('btnPass').disabled = you.down || duelAnimating;
+}
+function playCard(i) {
+  if (!duel || duelAnimating || !duel.view.you || duel.view.you.ready) return;
+  socket.emit('duel_play', { i });
+}
+$('btnPass').onclick = () => { if (!duel || !duel.view.you) return; if (duel.view.you.ready) socket.emit('duel_undo'); else socket.emit('duel_play', { pass: true }); };
+$('btnFlee').onclick = () => { if (duel) socket.emit('duel_flee'); };
+
+async function runDuelQueue() {
+  if (duelAnimating) return;
+  duelAnimating = true;
+  if (duel) renderDuelUI();
+  while (duelQueue.length) {
+    const ev = duelQueue.shift();
+    try { await animateEvent(ev); } catch (e) { console.error(e); }
+  }
+  duelAnimating = false;
+  if (duel && duel.pending) { const p = duel.pending; duel.pending = null; applyDuelState(p); }
+  else if (duel) renderDuelUI();
+  if (duel && duel.end) { const r = duel.end; duel.end = null; finishDuel(r); }
+}
+const topOf = (m, h = 2.6) => m.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, h, 0));
+const SCHOOL_HEX = { ember: 0xff8a3a, tempest: 0x84dcff, frost: 0xbfefff, verdant: 0x8ff07a, umbral: 0xa98bff, arcane: 0xf5d76e, any: 0xffffff, summon: 0xf5d76e };
+async function lunge(m, to, back = true) {
+  const from = m.position.clone(), target = to.clone();
+  await tween(0.22, (p) => { m.position.lerpVectors(from, target, p); m.position.y = lerp(from.y, target.y, p) + Math.sin(p * Math.PI) * 0.8; }, easeOut);
+  if (back) return () => tween(0.3, (p) => m.position.lerpVectors(target, from, p), easeInOut);
+  return null;
+}
+function shake(m) { const base = m.position.clone(); return tween(0.3, (p) => { const k = (1 - p) * 0.25; m.position.x = base.x + Math.sin(p * 40) * k; m.position.z = base.z + Math.cos(p * 37) * k; if (p >= 1) m.position.copy(base); }); }
+async function projectile(from, to, color) {
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), new THREE.MeshBasicMaterial({ color }));
+  worldGroup.add(orb);
+  await tween(0.35, (p) => { orb.position.lerpVectors(from, to, p); orb.position.y += Math.sin(p * Math.PI) * 1.2; particles.burst(orb.position, color, 2, 0.6, 0.2); }, easeInOut);
+  worldGroup.remove(orb); orb.geometry.dispose();
+}
+function hitLabel(ref, text, cls) { const m = actorMesh(ref); if (m) floatText(text, topOf(m), cls); }
+async function animateEvent(ev) {
+  if (!duel) return;
+  const mobMesh = actorMesh({ m: true });
+  if (ev.t === 'fizzle') { const c = actorMesh(ev.by); if (c) { floatText(`${ev.card}: fizzled!`, topOf(c, 2.9), 'miss'); particles.burst(topOf(c, 1.4), 0x888899, 20, 2, 1); } await wait(700); return; }
+  if (ev.t === 'cast') {
+    const c = actorMesh(ev.by);
+    const col = SCHOOL_HEX[ev.school] || 0xffffff;
+    if (c) floatText(ev.card, topOf(c, 3), 'small');
+    if (ev.kind === 'summon' && ev.summon) {
+      const m = summonMeshes.get(ev.summon.sid) || spawnSummonMesh(ev.summon);
+      const s0 = m.userData.scale0 || 1; m.scale.setScalar(0.01); m.visible = true;
+      particles.burst(m.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xf5d76e, 40, 5, 2);
+      await tween(0.5, (p) => m.scale.setScalar(Math.max(0.01, s0 * easeOut(p))));
+      await wait(250); return;
+    }
+    if (ev.kind === 'bind' && mobMesh) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.07, 8, 40), new THREE.MeshBasicMaterial({ color: '#f5d76e' }));
+      ring.rotation.x = Math.PI / 2; ring.position.copy(mobMesh.position).add(new THREE.Vector3(0, 0.9, 0)); worldGroup.add(ring);
+      await tween(0.6, (p) => ring.scale.setScalar(1.6 - p * 0.9), easeOut);
+      for (let i = 0; i < (ev.bind ? 3 : 1 + (Math.random() < 0.5 ? 1 : 0)); i++) { await shake(mobMesh); particles.burst(ring.position, 0xf5d76e, 10, 2, 1); await wait(200); }
+      if (ev.bind && c) {
+        const from = mobMesh.position.clone(), to = c.position.clone().add(new THREE.Vector3(0, 1, 0)), s0 = mobMesh.scale.x;
+        await tween(0.7, (p) => { mobMesh.position.lerpVectors(from, to, easeInOut(p)); mobMesh.scale.setScalar(Math.max(0.01, s0 * (1 - p))); ring.scale.setScalar(0.7 * (1 - p) + 0.01); });
+        particles.burst(to, 0xf5d76e, 70, 7, 2);
+        mobMesh.visible = false; mobMesh.scale.setScalar(s0);
+        floatText('Bound!', to.clone().add(new THREE.Vector3(0, 1.5, 0)), 'crit');
+      } else floatText('It broke free!', topOf(mobMesh), 'small');
+      worldGroup.remove(ring);
+      await wait(300); return;
+    }
+    if (ev.kind === 'focus' && c) { particles.burst(topOf(c, 1.2), 0xf5d76e, 30, 3, 2); await wait(500); return; }
+    if (ev.kind === 'ward') { for (const w of ev.wards) { const m = actorMesh(w); if (m) { particles.burst(topOf(m, 1), 0x93b8ff, 24, 2.5, 1.5); floatText('Warded', topOf(m), 'small'); } } await wait(600); return; }
+    if (ev.kind === 'heal') { for (const h of ev.heals) { const m = actorMesh(h); if (m) { particles.burst(topOf(m, 1), 0x7ff09a, 22, 3, 2.5); floatText('+' + h.amt, topOf(m), 'heal'); } } await wait(650); return; }
+    // attack / hex
+    if (c && mobMesh) await projectile(topOf(c, 1.7), topOf(mobMesh, 1), col);
+    if (mobMesh) { flash(mobMesh); particles.burst(topOf(mobMesh, 1), col, 40, 6, 1.5); shake(mobMesh); }
+    for (const h of ev.hits) if (mobMesh) floatText(String(h.dmg) + (ev.blocked ? ' (shielded)' : ''), topOf(mobMesh), h.dmg > 200 ? 'crit' : '');
+    for (const h of ev.heals) hitLabel(h, '+' + h.amt, 'heal');
+    if (ev.kind === 'hex' && mobMesh) floatText('Weakened', topOf(mobMesh, 3.1), 'small');
+    updateFoeBarFromEvent(ev);
+    await wait(450); return;
+  }
+  if (ev.t === 'minion') {
+    const m = actorMesh(ev.by);
+    if (m && mobMesh) {
+      const home = m.userData.home || m.position.clone();
+      const to = mobMesh.position.clone().lerp(home, 0.25);
+      const back = await lunge(m, to);
+      flash(mobMesh); particles.burst(topOf(mobMesh, 1), 0xffffff, 20, 5, 1.5);
+      floatText(String(ev.hits[0].dmg), topOf(mobMesh), '');
+      shake(mobMesh);
+      if (back) await back();
+      m.position.copy(home);
+    }
+    updateFoeBarFromEvent(ev);
+    await wait(150); return;
+  }
+  if (ev.t === 'mob') {
+    if (mobMesh) floatText(ev.name, topOf(mobMesh, 3), 'small');
+    if (ev.fizzle) { if (mobMesh) floatText('Missed!', topOf(mobMesh, 2.4), 'miss'); await wait(600); return; }
+    if (ev.ward && mobMesh) { particles.burst(topOf(mobMesh, 1), 0xc5dc72, 30, 3, 1); await wait(600); return; }
+    if (ev.hits.length && mobMesh) {
+      const first = actorMesh(ev.hits[0]);
+      let back = null;
+      if (first) back = await lunge(mobMesh, mobMesh.position.clone().lerp(first.position, 0.7));
+      for (const h of ev.hits) { const t = actorMesh(h); if (t) { flash(t); particles.burst(topOf(t, 1), 0xe2486a, 24, 5, 1.5); floatText(String(h.dmg), topOf(t), h.dmg > 150 ? 'crit' : ''); shake(t); if (h.down) floatText(h.p === selfId ? 'You are down!' : 'Down!', topOf(t, 3.2), 'small'); } }
+      if (back) await back();
+      if (duel) { const v = duel.view; mobMesh.position.set(v.mob.pos.x, mobY(v.mob.sp, v.mob.pos.x, v.mob.pos.z), v.mob.pos.z); }
+    }
+    for (const h of ev.heals) if (h.m && mobMesh) floatText('+' + h.amt, topOf(mobMesh), 'heal');
+    await wait(350); return;
+  }
+  if (ev.t === 'burn' && mobMesh) { particles.burst(topOf(mobMesh, 0.8), 0xff8a3a, 40, 4, 2); floatText(String(ev.dmg) + ' burn', topOf(mobMesh), 'crit'); await wait(550); }
+}
+function updateFoeBarFromEvent(ev) {
+  if (!duel) return;
+  const v = duel.view;
+  let d = 0; for (const h of ev.hits || []) if (h.m) d += h.dmg;
+  v.mob.hp = Math.max(0, v.mob.hp - d);
+  setBar('foeBar', v.mob.hp / v.mob.maxHp);
+}
+function onDuelEnd(r) {
+  if (!duel) return;
+  if (duelAnimating || duelQueue.length) { duel.end = r; return; }
+  finishDuel(r);
+}
+function leaveDuelUI() {
+  for (const id of ['foe', 'allies', 'timer', 'hand']) $(id).hidden = true;
+  for (const m of summonMeshes.values()) worldGroup.remove(m);
+  summonMeshes.clear();
+  if (duel) { const m = mobs.get(duel.view.mob.id); if (m && m.gone) { if (m.mesh.visible) particles.burst(m.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xf5d76e, 50, 6, 2); worldGroup.remove(m.mesh); mobs.delete(m.id); } }
+  duel = null;
+  mode = 'explore';
+  setExploreUI(true);
+  renderQuests();
+}
+function finishDuel(r) {
+  const sp = W.SPECIES[r.sp || (duel && duel.view.mob.sp)] || { name: 'the monster' };
+  leaveDuelUI();
+  if (r.result === 'win' || r.result === 'bound') {
+    const lines = [`+${r.rewards.xp} XP · +${r.rewards.gold} gold${r.rewards.ap ? ` · +${r.rewards.ap} AP` : ''}`];
+    if (r.drop) lines.push(`Rare drop: ${W.COSMETICS[r.drop].name}!`);
+    if (r.bound) {
+      lines.push(`${sp.name} is sealed into your Book${r.bound.toTeam ? ' and joins your team' : '. Your team is full, so it waits in storage'}.`);
+      const pick = el('div', { class: 'row', style: 'justify-content:center;margin-top:10px' },
+        el('button', { class: 'btn-ink', onclick: () => { socket.emit('bind_choice', { hardcore: false }); $('banner').hidden = true; } }, 'Normal bond'),
+        el('button', { class: 'btn-line', onclick: () => { socket.emit('bind_choice', { hardcore: true }); $('banner').hidden = true; } }, 'Hardcore pact'));
+      showBanner('Bound!', [...lines, 'Write a normal bond (it always recovers), or a Hardcore pact: 30% stronger, but if it falls in a duel it is gone forever.'], 0, pick);
+    } else showBanner('Victory', lines, 3800);
+  } else if (r.result === 'lose') showBanner('Defeated', ['You wake by the hearth in Emberhollow.', 'Your health is half restored.'], 3800);
+  else if (r.result === 'fled') toast('You slipped away from the duel.');
+}
+
+// ============================================================================ frame loop
+const clock = new THREE.Clock();
+const camTarget = new THREE.Vector3();
+let sendAcc = 0, lastSent = '';
+const RUN = 7.2;
+function mounted() { return !!(ch && zone === 'world' && ch.look.mount !== 'mount_none' && mode !== 'duel'); }
+function groundY(x, z) { return zone === 'world' ? Math.max(W.heightAt(x, z), W.WATER_Y - 0.5) : 0; }
+
+function updatePlayer(dt, t) {
+  if (!player.avatar) return;
+  let fwd = 0, side = 0;
+  if (mode === 'explore' || mode === 'place') {
     if (keys.has('w') || keys.has('arrowup')) fwd += 1;
     if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
     if (keys.has('d') || keys.has('arrowright')) side += 1;
     if (keys.has('a') || keys.has('arrowleft')) side -= 1;
     if (keys.has('q')) camYaw += dt * 2;
-    if (keys.has('e')) camYaw -= dt * 2;
+    if (keys.has('r')) camYaw -= dt * 2;
     if (!fwd && !side) { fwd = -joy.y; side = joy.x; }
-
-    const mag = Math.min(Math.hypot(fwd, side), 1);
-    const fx = Math.sin(camYaw), fz = Math.cos(camYaw);       // camera forward on the ground
-    const rx = -Math.cos(camYaw), rz = Math.sin(camYaw);      // camera right on the ground
-    let mx = fx * fwd + rx * side, mz = fz * fwd + rz * side;
-    const mlen = Math.hypot(mx, mz);
-
-    if (net.world && mlen > 0.01) {
-      mx /= mlen; mz /= mlen;
-      const step = RUN_SPEED * mag * dt;
-      me.x = Math.max(0, Math.min(net.world.width, me.x + mx * step));
-      me.y = Math.max(0, Math.min(net.world.height, me.y + mz * step));
-      me.dir = (Math.atan2(mz, mx) * 180 / Math.PI + 360) % 360;
-      me.anim = 1;
-    } else {
-      me.anim = 0;
-    }
-    if (net.connected) net.sendUpdate(me.x, me.y, me.dir, me.anim);
-
-    // My wizard
-    if (myWizard) {
-      myWizard.position.set(me.x * SCALE, 0, me.y * SCALE);
-      myWizard.rotation.y = lerpAngle(myWizard.rotation.y, headingToRotY(me.dir), Math.min(dt * 12, 1));
-      animateWizard(myWizard, me.anim === 1, t, dt);
-    }
-
-    // Everyone else
-    if (net.selfId !== null) {
-      for (const p of net.getRemotePlayers()) {
-        let w = wizards.get(p.id);
-        if (!w) {
-          w = makeWizard(p.color, p.name, false);
-          w.position.set(p.x * SCALE, 0, p.y * SCALE);
-          w.rotation.y = headingToRotY(p.dir);
-          scene.add(w);
-          wizards.set(p.id, w);
-        }
-        w.position.set(p.x * SCALE, 0, p.y * SCALE);
-        w.rotation.y = lerpAngle(w.rotation.y, headingToRotY(p.dir), Math.min(dt * 10, 1));
-        animateWizard(w, p.anim === 1, t, dt);
-      }
-      // Remove anyone the network no longer knows about
-      for (const [id, w] of wizards) {
-        if (!net.players.has(id)) { scene.remove(w); disposeWizard(w); wizards.delete(id); }
-      }
-      $('count').textContent = `${net.players.size + 1} online`;
-    }
-
-    // Camera follows behind
-    const focus = myWizard ? myWizard.position : keystone.position;
-    camTarget.lerp(new THREE.Vector3(focus.x, 1.6, focus.z), Math.min(dt * 10, 1));
-    const dist = 9;
-    camera.position.set(
-      camTarget.x - Math.sin(camYaw) * Math.cos(camPitch) * dist,
-      camTarget.y + Math.sin(camPitch) * dist + 1,
-      camTarget.z - Math.cos(camYaw) * Math.cos(camPitch) * dist
-    );
-    camera.lookAt(camTarget.x, camTarget.y + 0.8, camTarget.z);
-
-    // Ambient magic
-    crystal.rotation.y += dt * 0.8;
-    crystal.position.y = 4 + Math.sin(t * 1.4) * 0.35;
-    crystalLight.intensity = 1.2 + Math.sin(t * 2) * 0.25;
-    stars.position.set(camera.position.x, 0, camera.position.z);
-
-    renderer.render(scene, camera);
-    requestAnimationFrame(frame);
   }
+  const mag = Math.min(Math.hypot(fwd, side), 1);
+  const fx = Math.sin(camYaw), fz = Math.cos(camYaw), rx = -Math.cos(camYaw), rz = Math.sin(camYaw);
+  let mx = fx * fwd + rx * side, mz = fz * fwd + rz * side;
+  const ml = Math.hypot(mx, mz);
+  let moving = false;
+  if (ml > 0.01) {
+    mx /= ml; mz /= ml;
+    const sp = RUN * (mounted() ? W.MOUNT_SPEED : 1) * mag * dt;
+    let nx = player.x + mx * sp, nz = player.z + mz * sp;
+    if (zone === 'world') { if (W.walkable(nx, nz)) { player.x = nx; player.z = nz; } }
+    else { const h = W.HOUSES[houseState ? houseState.type : 'cottage']; player.x = clamp(nx, -h.w / 2 + 0.5, h.w / 2 - 0.5); player.z = clamp(nz, -h.d / 2 + 0.5, h.d / 2 - 0.5); }
+    player.dir = Math.atan2(mx, mz);
+    moving = true;
+  }
+  const y = groundY(player.x, player.z);
+  player.avatar.position.set(player.x, y, player.z);
+  player.avatar.rotation.y = lerpAngle(player.avatar.rotation.y, player.dir, Math.min(dt * 12, 1));
+  animAvatar(player.avatar, t, moving, mounted());
+  followPet(player.pet, player.avatar, dt, t);
+  if (placing) { const p = placeSpot(); placing.ghost.position.set(p.x, 0, p.z); placing.ghost.rotation.y = (placing.r * Math.PI) / 4; }
+  sendAcc += dt;
+  if (socket && socket.connected && sendAcc > 1 / 12 && mode !== 'duel') {
+    sendAcc = 0;
+    const msg = [Math.round(player.x * 100) / 100, Math.round(player.z * 100) / 100, Math.round(((player.dir * 180) / Math.PI + 360) % 360), moving ? 1 : 0];
+    const key = msg.join(',');
+    if (key !== lastSent) { lastSent = key; socket.emit('player_update', msg); }
+  }
+}
+function followPet(pet, owner, dt, t) {
+  if (!pet) return;
+  const back = new THREE.Vector3(Math.sin(owner.rotation.y + 2.4) * 1.3, 0, Math.cos(owner.rotation.y + 2.4) * 1.3).add(owner.position);
+  pet.position.x = lerp(pet.position.x, back.x, Math.min(dt * 4, 1));
+  pet.position.z = lerp(pet.position.z, back.z, Math.min(dt * 4, 1));
+  const fly = pet.userData.style === 'owl' || pet.userData.style === 'wisp';
+  pet.position.y = groundY(pet.position.x, pet.position.z) + (fly ? 1.8 + Math.sin(t * 3) * 0.2 : Math.abs(Math.sin(t * 6)) * 0.08);
+  pet.rotation.y = lerpAngle(pet.rotation.y, owner.rotation.y, 0.1);
+}
+function updateRemotes(dt, t) {
+  const at = serverNow() - 160;
+  for (const r of remotes.values()) {
+    const s = sampleSnap(r.buffer, at);
+    r.x = s.x; r.z = s.z;
+    const visible = r.zone === zone;
+    r.avatar.visible = visible;
+    if (r.pet) r.pet.visible = visible;
+    if (!visible) continue;
+    const ride = r.zone === 'world' && r.look.mount !== 'mount_none' && !duelHas(r.id);
+    r.avatar.position.set(s.x, groundY(s.x, s.z), s.z);
+    r.avatar.rotation.y = lerpAngle(r.avatar.rotation.y, (s.dir * Math.PI) / 180, Math.min(dt * 10, 1));
+    animAvatar(r.avatar, t, s.anim === 1, ride);
+    followPet(r.pet, r.avatar, dt, t);
+  }
+}
+function duelHas(id) { return !!(duel && duel.view.players.some((p) => p.id === id)); }
+function updateMobs(dt, t) {
+  const at = serverNow() - 200;
+  for (const m of mobs.values()) {
+    const inMyDuel = duel && duel.view.mob.id === m.id;
+    if (!inMyDuel) {
+      const s = sampleSnap(m.buffer, at);
+      m.mesh.position.set(s.x, mobY(m.sp, s.x, s.z), s.z);
+      m.mesh.rotation.y = lerpAngle(m.mesh.rotation.y, s.dir, 0.15);
+      m.moving = !!s.mv && m.buffer.length > 1 && Math.hypot(s.x - m.x, s.z - m.z) > 0.005;
+      m.x = s.x; m.z = s.z;
+    }
+    if (m.mesh.userData.anim) m.mesh.userData.anim(t, m.moving && !inMyDuel, m);
+  }
+  for (const s of summonMeshes.values()) if (s.userData.anim) s.userData.anim(t, false, s.userData);
+}
+function updateCamera(dt) {
+  if (mode === 'boot' || mode === 'auth' || mode === 'create') {
+    const a = clock.elapsedTime * 0.05;
+    camera.position.set(Math.sin(a) * 120, 52, Math.cos(a) * 120);
+    camera.lookAt(0, 0, -10);
+    return;
+  }
+  if (duel) {
+    const v = duel.view, c = new THREE.Vector3(v.center.x, W.heightAt(v.center.x, v.center.z), v.center.z);
+    const side = new THREE.Vector3(-v.dir.z, 0, v.dir.x);
+    const want = c.clone().addScaledVector(side, 12).addScaledVector(new THREE.Vector3(v.dir.x, 0, v.dir.z), 3); want.y = c.y + 6.5;
+    camera.position.lerp(want, Math.min(dt * 3, 1));
+    camTarget.lerp(c.clone().add(new THREE.Vector3(0, 1.3, 0)), Math.min(dt * 4, 1));
+    camera.lookAt(camTarget);
+    return;
+  }
+  const focus = new THREE.Vector3(player.x, groundY(player.x, player.z) + (mounted() ? 2.6 : 1.5), player.z);
+  camTarget.lerp(focus, Math.min(dt * 10, 1));
+  const dist = zone === 'world' ? camDist : Math.min(camDist, 7);
+  const cx = camTarget.x - Math.sin(camYaw) * Math.cos(camPitch) * dist, cz = camTarget.z - Math.cos(camYaw) * Math.cos(camPitch) * dist;
+  let cy = camTarget.y + Math.sin(camPitch) * dist;
+  cy = Math.max(cy, groundY(cx, cz) + 1);
+  camera.position.set(cx, cy, cz);
+  camera.lookAt(camTarget.x, camTarget.y + 0.4, camTarget.z);
+}
+function updateWorld(dt, t) {
+  const f = 0.85 + Math.sin(t * 13) * 0.08 + Math.sin(t * 7.3) * 0.07;
+  townFire.light.intensity = 2.6 * f; townFire.f1.scale.set(1, f, 1); townFire.f2.scale.set(1, 1.1 * f, 1);
+  if (shrineBook.visible) { shrineBook.rotation.y = t * 0.6; shrineBook.position.y = 3.1 + Math.sin(t * 1.8) * 0.15; shrineBook.userData.ring.rotation.z = t; }
+  sleeperRunes.forEach((r, i) => { r.material.emissiveIntensity = 0.9 + Math.sin(t * 1.1 + i * 0.7) * 0.6; });
+  for (const s of Object.values(sigilMeshes)) { s.ring.rotation.y = t * 1.2; s.ring.position.y = 3.9 + Math.sin(t * 2) * 0.12; }
+  for (const [id, m] of Object.entries(sphereMeshes)) { if (!m.visible) continue; const s = W.SPHERES.find((x) => x.id === id); m.rotation.y = t * 1.5; m.position.y = W.heightAt(s.x, s.z) + 1.2 + Math.sin(t * 2 + s.x) * 0.2; }
+  for (const n of Object.values(npcMeshes)) { animAvatar(n, t, false, false); const mk = n.userData.questMark; if (mk.visible) { mk.rotation.y = t * 2; mk.position.y = 4.1 + Math.sin(t * 3) * 0.12; } }
+  for (const r of rings.values()) r.mesh.children[0].rotation.z = t * 0.5;
+  for (const it of houseItems) if (it.userData.spin) it.userData.spin.rotation.y = t * 0.8;
+  // Sky
+  inkSky = lerp(inkSky, inkSkyTarget, Math.min(dt * 2, 1));
+  if (zone === 'world') {
+    scene.fog.color.copy(FOG_DUSK).lerp(new THREE.Color('#3a2238'), inkSky);
+    scene.fog.near = 55; scene.fog.far = 240;
+    sky.material.color.setRGB(1, 1, 1).lerp(new THREE.Color('#5a3050'), inkSky);
+    hemi.intensity = lerp(0.75, 0.35, inkSky);
+    sun.intensity = lerp(1.7, 0.6, inkSky);
+  } else {
+    scene.fog.color.copy(FOG_HOUSE); scene.fog.near = 30; scene.fog.far = 90;
+    hemi.intensity = 0.6; sun.intensity = 0.4;
+  }
+  scene.background.copy(scene.fog.color);
+  sky.position.copy(camera.position);
+  sunDisc.position.copy(camera.position).addScaledVector(sunDir, 520); sunDisc.lookAt(camera.position);
+  sun.position.set(player.x + sunDir.x * 90, sunDir.y * 200 + 40, player.z + sunDir.z * 90);
+  sun.target.position.set(player.x, 0, player.z);
+  const ff = fireflies;
+  for (let i = 0; i < ff.base.length; i++) {
+    const b = ff.base[i];
+    let x = b.x + Math.sin(t * 0.5 + b.p) * 1.5, z = b.z + Math.cos(t * 0.4 + b.p) * 1.5;
+    x = (((x - player.x + 30) % 60) + 60) % 60 - 30 + player.x; z = (((z - player.z + 30) % 60) + 60) % 60 - 30 + player.z;
+    ff.pos[i * 3] = x; ff.pos[i * 3 + 1] = W.heightAt(x, z) + b.y + Math.sin(t * 1.3 + b.p) * 0.3; ff.pos[i * 3 + 2] = z;
+  }
+  ff.pts.geometry.attributes.position.needsUpdate = true;
+  // Quest beam + distance
+  beam.visible = !!(beamTarget && zone === 'world' && mode !== 'duel');
+  if (beam.visible) {
+    beam.position.set(beamTarget.x, W.heightAt(beamTarget.x, beamTarget.z) + 35, beamTarget.z);
+    beam.material.opacity = 0.12 + Math.sin(t * 2) * 0.05;
+  }
+  // Duel timer
+  if (duel && !$('timer').hidden) {
+    const left = Math.max(0, Math.ceil((duel.localDeadline - performance.now()) / 1000));
+    $('timer').textContent = duelAnimating ? '…' : `${left}s`;
+  }
+}
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
+  runTasks(dt);
+  if (ch) {
+    updatePlayer(dt, t);
+    updateRemotes(dt, t);
+    updateMobs(dt, t);
+    if (mode === 'explore') updateInteract(); else $('btnAct').hidden = true;
+  }
+  updateWorld(dt, t);
+  updateCamera(dt);
+  particles.update(dt);
+  updateFloaters(dt);
+  renderer.render(scene, camera);
   requestAnimationFrame(frame);
-  </script>
+}
+
+// ============================================================================ start
+async function boot() {
+  requestAnimationFrame(frame);
+  if (!token) return bootAuth();
+  const r = await api('/api/me').catch(() => ({ error: 'Could not reach the server.' }));
+  if (r.error) { if (/log in/i.test(r.error)) { store.del('kr.token'); token = null; } return bootAuth(/log in/i.test(r.error) ? '' : r.error); }
+  if (!r.character) return showCreate();
+  enterGame();
+}
+window.__kr = { get mode() { return mode; }, get ch() { return ch; }, get duel() { return duel; }, remotes, mobs, player, get zone() { return zone; }, get houseState() { return houseState; } };
+boot();
+
+</script>
 </body>
 </html>
