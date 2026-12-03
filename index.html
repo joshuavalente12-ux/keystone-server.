@@ -67,6 +67,21 @@
   .sw.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--parchment); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
+  /* ---------- title menu (Hollow Vale style) ---------- */
+  .screen.title { background: radial-gradient(ellipse at 50% 55%, rgba(18,20,42,.05), rgba(18,20,42,.55)); }
+  .titlebox { display: grid; justify-items: center; width: 100%; text-align: center; }
+  .screen.title h1 { font-size: clamp(46px, 12vw, 104px); letter-spacing: .03em; color: #fbf1d9; text-shadow: 0 3px 0 rgba(60,40,90,.35), 0 6px 34px rgba(10,10,30,.65); }
+  .screen.title .sub { color: #fbf1d9; text-shadow: 0 2px 12px rgba(10,10,30,.8); }
+  .titlebox .btns { display: grid; gap: 12px; width: min(330px, 84vw); }
+  .titlebox .btns button { padding: 15px; border-radius: 12px; font: clamp(20px, 5vw, 24px) var(--display); letter-spacing: .1em; border: 1px solid rgba(245,234,210,.35); background: rgba(40,36,70,.62); color: #fbf1d9; backdrop-filter: blur(4px); box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  .titlebox .btns button.primary { background: var(--ember); color: #1b0f06; border-color: transparent; }
+  .titlebox .btns button:active { transform: translateY(1px); }
+  .titlebox .who { font: italic 15px var(--book); color: #fbf1d9; text-shadow: 0 1px 8px rgba(0,0,0,.8); min-height: 1.2em; }
+  .titlebox .note { margin: 18px auto 0; font: 13px var(--ui); color: rgba(251,241,217,.85); text-shadow: 0 1px 6px rgba(0,0,0,.8); max-width: 46ch; }
+  .titlebox .titleerr { color: #ffd0c8; text-shadow: 0 1px 6px rgba(0,0,0,.9); margin-top: 10px; }
+  .titlebox .panel { text-align: left; }
+  .back { margin-top: 10px; width: 100%; background: none; border: 0; color: var(--ink-soft); font: 600 14px var(--ui); padding: 6px; }
+
   /* ---------- HUD ---------- */
   #leftcol { top: calc(10px + env(safe-area-inset-top, 0px)); left: calc(10px + env(safe-area-inset-left, 0px)); display: grid; gap: 8px; width: min(300px, calc(100vw - 150px)); }
   #me { padding: 8px 11px; display: grid; gap: 4px; }
@@ -248,17 +263,25 @@
 <div class="overlay" id="shopWin" hidden><div class="shopwin parch" id="shopBody"></div></div>
 
 <!-- Login / create -->
-<div class="screen" id="authScreen" hidden>
-  <div style="display:grid;justify-items:center;width:100%">
+<div class="screen title" id="authScreen" hidden>
+  <div class="titlebox">
     <h1>Keystone Realms</h1>
-    <div class="sub">The Hollow Vale · an online world of Books and summons</div>
-    <form class="panel parch" id="authForm" autocomplete="on">
+    <div class="sub">Hollow Vale · The Book of Summoning</div>
+    <div class="btns" id="titleBtns">
+      <button type="button" id="btnNew">New Game</button>
+      <button type="button" class="primary" id="btnCont">Continue</button>
+      <div class="who" id="contWho"></div>
+    </div>
+    <form class="panel parch" id="authForm" autocomplete="on" hidden>
       <div class="tabs"><button type="button" id="tabLogin" class="on">Log in</button><button type="button" id="tabRegister">New account</button></div>
       <label class="field">Username<input id="authUser" name="username" autocomplete="username" maxlength="16" required></label>
       <label class="field">Password<input id="authPass" name="password" type="password" autocomplete="current-password" maxlength="100" required></label>
       <div class="err" id="authErr"></div>
       <button class="btn-ink" style="width:100%" id="authSubmit" type="submit">Log in</button>
+      <button type="button" class="back" id="authBack">‹ Back</button>
     </form>
+    <div class="err titleerr" id="titleErr"></div>
+    <p class="note">An online world on Keystone Arcade. Phone: joystick to walk, drag to look. Computer: WASD, mouse drag, E and B.</p>
   </div>
 </div>
 <div class="screen" id="createScreen" hidden>
@@ -315,9 +338,10 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-const FOG_DUSK = new THREE.Color('#9a8fb0');
+// Bright storybook daytime (the Hollow Vale look). FOG_DUSK keeps its name; the Ink sky still darkens it.
+const FOG_DUSK = new THREE.Color('#c6dcf0');
 const FOG_HOUSE = new THREE.Color('#2a2232');
-scene.fog = new THREE.Fog(FOG_DUSK.clone(), 55, 240);
+scene.fog = new THREE.Fog(FOG_DUSK.clone(), 90, 320);
 scene.background = FOG_DUSK.clone();
 const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 1200);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
@@ -331,13 +355,13 @@ houseGroup.visible = false;
 
 const sky = (() => {
   const geo = new THREE.SphereGeometry(600, 32, 18);
-  const top = new THREE.Color('#1b2352'), mid = new THREE.Color('#6b5c92'), hor = new THREE.Color('#eba67f'), low = new THREE.Color('#9a8fb0');
+  const top = new THREE.Color('#3f86dc'), mid = new THREE.Color('#86bdf0'), hor = new THREE.Color('#e9f4ff'), low = new THREE.Color('#c6dcf0');
   const p = geo.attributes.position, cols = [];
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i) / 600;
     let c;
-    if (y > 0.22) c = mid.clone().lerp(top, (y - 0.22) / 0.78);
-    else if (y > 0) c = hor.clone().lerp(mid, y / 0.22);
+    if (y > 0.18) c = mid.clone().lerp(top, (y - 0.18) / 0.82);
+    else if (y > 0) c = hor.clone().lerp(mid, y / 0.18);
     else c = low.clone().lerp(hor, clamp(1 + y * 6, 0, 1));
     cols.push(c.r, c.g, c.b);
   }
@@ -347,17 +371,18 @@ const sky = (() => {
   worldGroup.add(m);
   return m;
 })();
-const sunDir = new THREE.Vector3(-0.7, 0.26, -0.45).normalize();
-const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(26, 32), new THREE.MeshBasicMaterial({ color: '#ffd9a8', fog: false, transparent: true, opacity: 0.9 }));
+const sunDir = new THREE.Vector3(-0.55, 0.62, -0.45).normalize();
+const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(20, 32), new THREE.MeshBasicMaterial({ color: '#fff8e6', fog: false, transparent: true, opacity: 0.95 }));
 worldGroup.add(sunDisc);
-const hemi = new THREE.HemisphereLight('#aab8ff', '#3d3222', 0.75);
+const hemi = new THREE.HemisphereLight('#dcecff', '#5f8f42', 0.95);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight('#ffc694', 1.7);
+const sun = new THREE.DirectionalLight('#fff0d8', 1.9);
 sun.castShadow = true;
 sun.shadow.mapSize.set(IS_TOUCH ? 1024 : 2048, IS_TOUCH ? 1024 : 2048);
-Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 220 });
+Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 260 });
 sun.shadow.bias = -0.0008;
 scene.add(sun, sun.target);
+const DAY = { hemi: 0.95, sun: 1.9 };
 
 // ============================================================================ materials
 const matCache = {};
@@ -384,28 +409,45 @@ function freeSpot(x, z, o = {}) {
 }
 
 // ============================================================================ terrain + water + nature
+// Extra little cobbled lanes inside town (visual only): square to the pond, the hall and the cottages.
+const TOWN_LANES = (() => {
+  const T = W.PLACES.town;
+  return [[[-3, 5], [-7.6, 7]], [[0, 9], [-2, 11]], [[-6, -6], [-12, -11]], [[6, -6], [12, -12]], [[-8, 1], [-19, 0]], [[8, 2], [18, 2]]]
+    .map((seg) => seg.map(([x, z]) => [T.x + x, T.z + z]));
+})();
+function laneDist(x, z) {
+  let m = 1e9;
+  for (const [a, b] of TOWN_LANES) {
+    const dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1);
+    m = Math.min(m, Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t)));
+  }
+  return m;
+}
+const PLAZA_R = 12.5;
+const TREE_COLORS = ['#7b5cc9', '#9a6fd8', '#6a4fb8', '#2f9e8f', '#3bb3a0', '#2c8a7e', '#3f9f5a', '#4fb565', '#5a62c8'].map((c) => new THREE.Color(c));
 (() => {
   const SIZE = 330, SEG = IS_TOUCH ? 130 : 165;
+  const T = W.PLACES.town;
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
   const p = geo.attributes.position, cols = [];
-  const grassA = new THREE.Color('#4f7a3c'), grassB = new THREE.Color('#6d8b3e'), grassC = new THREE.Color('#8a8a46');
-  const dirt = new THREE.Color('#8b7352'), mud = new THREE.Color('#4a4636'), rock = new THREE.Color('#6f6b78'), snow = new THREE.Color('#d9d6e6'), stone = new THREE.Color('#77707a'), plaza = new THREE.Color('#9a8a72');
+  const grassA = new THREE.Color('#5fb544'), grassB = new THREE.Color('#78c955'), grassC = new THREE.Color('#9bd867');
+  const dirt = new THREE.Color('#c27a43'), sand = new THREE.Color('#e2cf98'), rock = new THREE.Color('#9893ad'), snow = new THREE.Color('#f4f4fb'), stone = new THREE.Color('#b4b0c4'), plaza = new THREE.Color('#b9713e');
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i), h = W.heightAt(x, z);
     p.setY(i, h);
     const slope = Math.abs(W.heightAt(x + 1, z) - h) + Math.abs(W.heightAt(x, z + 1) - h);
     const n = W.fbm(x * 0.05, z * 0.05);
     const c = grassA.clone().lerp(grassB, n);
-    if (n > 0.62) c.lerp(grassC, (n - 0.62) * 2);
-    if (h < W.WATER_Y + 0.6) c.lerp(mud, W.smooth(W.WATER_Y + 0.6, W.WATER_Y - 0.6, h));
-    const pd = W.pathDist(x, z);
-    if (pd < 3) c.lerp(dirt, 1 - W.smooth(1.4, 3, pd));
-    const dt = Math.hypot(x - W.PLACES.town.x, z - W.PLACES.town.z);
-    if (dt < 12) c.lerp(plaza, (1 - dt / 12) * 0.85);
+    if (n > 0.6) c.lerp(grassC, (n - 0.6) * 2);
+    if (h < W.WATER_Y + 0.7) c.lerp(sand, W.smooth(W.WATER_Y + 0.7, W.WATER_Y - 0.3, h));
+    const pd = Math.min(W.pathDist(x, z), laneDist(x, z) + 0.9);
+    if (pd < 3.2) c.lerp(dirt, 1 - W.smooth(1.6, 3.2, pd));
+    const dt = Math.hypot(x - T.x, z - T.z);
+    if (dt < PLAZA_R + 2) c.lerp(plaza, 1 - W.smooth(PLAZA_R - 1, PLAZA_R + 2, dt));
     for (let k = 1; k < W.FLATS.length; k++) { const f = W.FLATS[k], d = Math.hypot(x - f.x, z - f.z); if (d < f.r * 0.7) c.lerp(stone, (1 - d / (f.r * 0.7)) * 0.8); }
     if (slope > 1.4 || h > 14) c.lerp(rock, clamp(Math.max((slope - 1.4) * 0.8, (h - 14) / 6), 0, 1));
-    if (h > 27) c.lerp(snow, clamp((h - 27) / 5, 0, 1));
+    if (h > 26) c.lerp(snow, clamp((h - 26) / 5, 0, 1));
     cols.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
@@ -414,17 +456,17 @@ function freeSpot(x, z, o = {}) {
   m.receiveShadow = true;
   worldGroup.add(m);
 
-  const water = new THREE.Mesh(new THREE.CircleGeometry(W.LAKE.r * 1.25, 48), new THREE.MeshStandardMaterial({ color: '#3d6f8c', roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.86 }));
+  const water = new THREE.Mesh(new THREE.CircleGeometry(W.LAKE.r * 1.25, 48), new THREE.MeshStandardMaterial({ color: '#46a6e2', roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.9 }));
   water.rotation.x = -Math.PI / 2;
   water.position.set(W.LAKE.x, W.WATER_Y, W.LAKE.z);
   worldGroup.add(water);
 
   const dummy = new THREE.Object3D();
-  function scatter(geoM, mat, count, test, place, colorFn) {
+  function scatter(geoM, mat, count, test, place, colorFn, area = W.RIM) {
     const im = new THREE.InstancedMesh(geoM, mat, count);
     let n = 0, guard = 0;
     while (n < count && guard++ < count * 40) {
-      const x = (srand() - 0.5) * 2 * W.RIM, z = (srand() - 0.5) * 2 * W.RIM;
+      const x = (srand() - 0.5) * 2 * area, z = (srand() - 0.5) * 2 * area;
       if (!test(x, z)) continue;
       place(dummy, x, z, n);
       dummy.updateMatrix();
@@ -436,35 +478,79 @@ function freeSpot(x, z, o = {}) {
     worldGroup.add(im);
     return im;
   }
-  const pines = [];
-  scatter(new THREE.CylinderGeometry(0.22, 0.34, 2.2, 6), std('#4b3424'), 340,
-    (x, z) => freeSpot(x, z, { maxH: 22 }) && W.fbm(x * 0.02 + 40, z * 0.02) > 0.45,
-    (d, x, z) => { const s = 0.8 + srand() * 0.9, y = W.heightAt(x, z); d.position.set(x, y + 1.1 * s, z); d.rotation.set(0, srand() * 6, 0); d.scale.setScalar(s); pines.push({ x, y, z, s, r: d.rotation.y }); });
-  const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(1.7, 4.2, 7), std('#ffffff'), pines.length * 2);
-  pines.forEach((t, i) => {
-    const c = new THREE.Color('#26493a').offsetHSL(srand() * 0.04 - 0.02, 0, srand() * 0.08 - 0.04);
-    dummy.position.set(t.x, t.y + 3.4 * t.s, t.z); dummy.rotation.set(0, t.r, 0); dummy.scale.setScalar(t.s); dummy.updateMatrix(); crown.setMatrixAt(i * 2, dummy.matrix); crown.setColorAt(i * 2, c);
-    dummy.position.y = t.y + 5 * t.s; dummy.scale.setScalar(t.s * 0.72); dummy.updateMatrix(); crown.setMatrixAt(i * 2 + 1, dummy.matrix); crown.setColorAt(i * 2 + 1, c);
+  const inTown = (x, z, pad) => Math.hypot(x - T.x, z - T.z) < W.FLATS[0].r + pad;
+  // Round storybook trees: a trunk and three puffy crowns in purple, teal and green.
+  const trees = [];
+  scatter(new THREE.CylinderGeometry(0.2, 0.32, 2.4, 6), std('#6b4a30'), IS_TOUCH ? 380 : 480,
+    (x, z) => freeSpot(x, z, { maxH: 20 }) && !inTown(x, z, 2) && (W.fbm(x * 0.02 + 40, z * 0.02) > 0.42 || srand() < 0.12),
+    (d, x, z) => { const s = 0.85 + srand() * 0.8, y = W.heightAt(x, z); d.position.set(x, y + 1.2 * s, z); d.rotation.set(0, srand() * 6, 0); d.scale.setScalar(s); trees.push({ x, y, z, s }); });
+  // A ring of trees hugging the town edge, like the vale picture
+  for (let i = 0; i < 46; i++) {
+    const a = (i / 46) * Math.PI * 2 + srand() * 0.1, r = W.FLATS[0].r + 4 + srand() * 9, x = T.x + Math.cos(a) * r, z = T.z + Math.sin(a) * r;
+    if (W.pathDist(x, z) < 4 || !freeSpot(x, z, { maxH: 20, pad: -30, path: 4 })) continue;
+    trees.push({ x, y: W.heightAt(x, z), z, s: 0.9 + srand() * 0.6, extra: true });
+  }
+  const trunks2 = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.32, 2.4, 6), std('#6b4a30'), trees.length);
+  let k2 = 0;
+  const puffGeo = new THREE.IcosahedronGeometry(1, 1);
+  const puffs = new THREE.InstancedMesh(puffGeo, std('#ffffff'), trees.length * 3);
+  trees.forEach((t, i) => {
+    if (t.extra) { dummy.position.set(t.x, t.y + 1.2 * t.s, t.z); dummy.rotation.set(0, i, 0); dummy.scale.setScalar(t.s); dummy.updateMatrix(); trunks2.setMatrixAt(k2++, dummy.matrix); }
+    const c = TREE_COLORS[Math.floor(srand() * TREE_COLORS.length)].clone().offsetHSL(0, 0, srand() * 0.08 - 0.04);
+    const parts = [[0, 3.5, 0, 1.75], [0.85, 3.0, 0.3, 1.25], [-0.7, 3.15, -0.45, 1.3]];
+    parts.forEach(([ox, oy, oz, r], j) => {
+      const rot = srand() * 6;
+      dummy.position.set(t.x + (ox * Math.cos(rot)) * t.s, t.y + oy * t.s, t.z + (oz + ox * Math.sin(rot)) * t.s);
+      dummy.rotation.set(srand(), srand() * 6, 0); dummy.scale.setScalar(r * t.s); dummy.updateMatrix();
+      puffs.setMatrixAt(i * 3 + j, dummy.matrix);
+      puffs.setColorAt(i * 3 + j, j === 0 ? c : c.clone().offsetHSL(0, 0, 0.05));
+    });
   });
-  crown.castShadow = true; worldGroup.add(crown);
+  trunks2.count = k2; trunks2.castShadow = true; worldGroup.add(trunks2);
+  puffs.castShadow = true; worldGroup.add(puffs);
 
-  const autumn = ['#c98a3a', '#b5562f', '#d8b04a', '#8f6a3a', '#a3a04a'].map((c) => new THREE.Color(c));
-  const broad = [];
-  scatter(new THREE.CylinderGeometry(0.18, 0.3, 2.6, 6), std('#5a4030'), 130,
-    (x, z) => freeSpot(x, z, { maxH: 12 }) && W.fbm(x * 0.02 + 40, z * 0.02) < 0.5 && srand() < 0.35,
-    (d, x, z) => { const s = 0.8 + srand() * 0.6, y = W.heightAt(x, z); d.position.set(x, y + 1.3 * s, z); d.rotation.set(0, srand() * 6, 0); d.scale.setScalar(s); broad.push({ x, y, z, s }); });
-  const leaves = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.8, 0), std('#ffffff'), broad.length);
-  broad.forEach((t, i) => { dummy.position.set(t.x, t.y + 3.4 * t.s, t.z); dummy.rotation.set(0, i, 0); dummy.scale.set(t.s, t.s * 0.85, t.s); dummy.updateMatrix(); leaves.setMatrixAt(i, dummy.matrix); leaves.setColorAt(i, autumn[i % autumn.length]); });
-  leaves.castShadow = true; worldGroup.add(leaves);
-
-  scatter(new THREE.DodecahedronGeometry(1, 0), std('#7a7484'), 170, (x, z) => freeSpot(x, z, { maxH: 30, path: 2.5 }),
-    (d, x, z) => { const s = 0.35 + Math.pow(srand(), 2) * 2.2; d.position.set(x, W.heightAt(x, z) + s * 0.25, z); d.rotation.set(srand() * 3, srand() * 3, srand() * 3); d.scale.set(s, s * 0.7, s); });
-  const gc = ['#6f9a45', '#8aa64a', '#a7a85a', '#5d8a3c'].map((c) => new THREE.Color(c));
+  scatter(new THREE.DodecahedronGeometry(1, 0), std('#aaa6bd'), 150, (x, z) => freeSpot(x, z, { maxH: 30, path: 2.5 }) && !inTown(x, z, 0),
+    (d, x, z) => { const s = 0.35 + Math.pow(srand(), 2) * 2.0; d.position.set(x, W.heightAt(x, z) + s * 0.25, z); d.rotation.set(srand() * 3, srand() * 3, srand() * 3); d.scale.set(s, s * 0.7, s); });
+  const gc = ['#6cc04a', '#86d35e', '#9ddf6e', '#58ae42'].map((c) => new THREE.Color(c));
   const grass = scatter(new THREE.ConeGeometry(0.09, 0.75, 3).translate(0, 0.37, 0), new THREE.MeshLambertMaterial({ color: '#ffffff' }), IS_TOUCH ? 2600 : 4200,
-    (x, z) => Math.hypot(x, z) < W.RIM - 10 && freeSpot(x, z, { maxH: 11, path: 2.2, pad: -4 }),
+    (x, z) => Math.hypot(x, z) < W.RIM - 10 && freeSpot(x, z, { maxH: 11, path: 2.2, pad: -4 }) && Math.hypot(x - T.x, z - T.z) > PLAZA_R + 1 && laneDist(x, z) > 1.6,
     (d, x, z) => { d.position.set(x, W.heightAt(x, z) - 0.05, z); d.rotation.set((srand() - 0.5) * 0.4, srand() * 6, (srand() - 0.5) * 0.4); d.scale.set(1, 0.6 + srand() * 0.9, 1); },
     (i) => gc[i % gc.length]);
   grass.castShadow = false;
+  // Wildflowers and glowing mushrooms
+  const fc = ['#ff8fb5', '#f5d76e', '#ffffff', '#c9a6ff', '#ff9e6e'].map((c) => new THREE.Color(c));
+  const flowers = scatter(new THREE.IcosahedronGeometry(0.12, 0), new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#332233' }), IS_TOUCH ? 700 : 1100,
+    (x, z) => Math.hypot(x, z) < W.RIM - 12 && freeSpot(x, z, { maxH: 10, path: 2.4, pad: -8 }) && Math.hypot(x - T.x, z - T.z) > PLAZA_R + 1 && laneDist(x, z) > 1.6,
+    (d, x, z) => { d.position.set(x, W.heightAt(x, z) + 0.28, z); d.scale.setScalar(0.8 + srand() * 0.8); },
+    (i) => fc[i % fc.length]);
+  flowers.castShadow = false;
+  const shrooms = scatter(new THREE.SphereGeometry(0.16, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.35 }), 160,
+    (x, z) => freeSpot(x, z, { maxH: 14, path: 3 }) && W.fbm(x * 0.02 + 40, z * 0.02) > 0.45,
+    (d, x, z) => { d.position.set(x, W.heightAt(x, z) + 0.12, z); d.scale.setScalar(0.8 + srand() * 0.9); },
+    (i) => new THREE.Color(['#7fe3ff', '#ff8fb5', '#c9a6ff'][i % 3]));
+  shrooms.castShadow = false;
+
+  // Cobblestones on every road and across the square
+  const cob = [];
+  const addCob = (x, z) => { if (Math.hypot(x - T.x, z - T.z) < 5.4) return; cob.push([x, z]); };
+  const walk = (a, b, spread) => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), steps = Math.ceil(len / 0.9);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, x = lerp(a[0], b[0], t), z = lerp(a[1], b[1], t);
+      for (let j = 0; j < 2; j++) if (srand() < 0.8) { const ox = (srand() - 0.5) * spread, oz = (srand() - 0.5) * spread; addCob(x + ox, z + oz); }
+    }
+  };
+  for (const path of W.PATHS) for (let i = 0; i < path.length - 1; i++) walk(path[i], path[i + 1], 3.2);
+  for (const [a, b] of TOWN_LANES) walk(a, b, 1.6);
+  for (let i = 0; i < 320; i++) { const a = srand() * Math.PI * 2, r = Math.sqrt(srand()) * PLAZA_R; addCob(T.x + Math.cos(a) * r, T.z + Math.sin(a) * r); }
+  const cobbles = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 0.14, 7), std('#ffffff'), cob.length);
+  const cc = ['#dcdbe9', '#cfcde0', '#e6e4f0', '#c4c2d6'].map((c) => new THREE.Color(c));
+  cob.forEach(([x, z], i) => {
+    const s = 0.28 + srand() * 0.3;
+    dummy.position.set(x, W.heightAt(x, z) + 0.04, z); dummy.rotation.set(0, srand() * 6, 0); dummy.scale.set(s * (1 + srand() * 0.4), 1, s); dummy.updateMatrix();
+    cobbles.setMatrixAt(i, dummy.matrix); cobbles.setColorAt(i, cc[i % cc.length]);
+  });
+  cobbles.receiveShadow = true; worldGroup.add(cobbles);
 })();
 
 // Fireflies drift around the camera target
@@ -472,7 +558,7 @@ const fireflies = (() => {
   const N = 140, pos = new Float32Array(N * 3), base = [];
   for (let i = 0; i < N; i++) base.push({ x: (srand() - 0.5) * 60, z: (srand() - 0.5) * 60, y: 0.6 + srand() * 2.5, p: srand() * 6 });
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#ffe9a0', size: 0.16, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#fff6c8', size: 0.18, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
   pts.frustumCulled = false;
   worldGroup.add(pts);
   return { pts, base, pos };
@@ -736,51 +822,177 @@ function flash(g) {
 
 // ============================================================================ town, landmarks, NPCs
 const ruinMat = std('#8a8292'), ruinDark = std('#6a6372');
+// Gable roof (triangular prism) of width w, depth d, height h
+function gableRoof(w, d, h, color) {
+  const shape = new THREE.Shape(); shape.moveTo(-w / 2, 0); shape.lineTo(w / 2, 0); shape.lineTo(0, h); shape.lineTo(-w / 2, 0);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2);
+  return mesh(g, std(color));
+}
+const TIMBER = '#5b3a24';
+/** Storybook timber-frame cottage: cream walls, dark beams, soft blue roof, round door, glowing windows. */
 function cottage(parent, x, z, rotY, o = {}) {
   const g = new THREE.Group(); onGround(g, x, z); g.rotation.y = rotY; parent.add(g);
-  const w = o.w || 5, d = o.d || 4.4, h = 3;
-  add(g, new THREE.BoxGeometry(w, h, d), std(o.wall || '#b59a74'), 0, h / 2, 0).receiveShadow = true;
-  for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(0.25, h, 0.25), std('#4a3426'), (w / 2) * sx, h / 2, d / 2);
-  const roof = add(g, new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2.4, 4), std(o.roof || '#6b2a2a'), 0, h + 1.15, 0, 0, Math.PI / 4);
-  roof.scale.set(1, 1, d / w);
-  add(g, new THREE.BoxGeometry(1.1, 1.9, 0.08), o.door ? glow('#f5d76e', 1.1) : std('#4a3426'), 0, 0.95, d / 2 + 0.04);
-  for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(0.7, 0.6, 0.06), glow('#ffcf7a', 0.9), 1.5 * sx, 1.8, d / 2 + 0.04);
-  add(g, new THREE.BoxGeometry(0.5, 1.4, 0.5), std('#6a6372'), w / 2 - 0.6, h + 1.4, -d / 4);
+  const w = o.w || 5.4, d = o.d || 4.4, h = o.h || 3.1, beam = std(TIMBER);
+  add(g, new THREE.BoxGeometry(w, h, d), std(o.wall || '#f4e4bf'), 0, h / 2, 0).receiveShadow = true;
+  add(g, new THREE.BoxGeometry(w + 0.3, 0.35, d + 0.3), std('#8a8296'), 0, 0.17, 0); // stone footing
+  for (const fz of [1, -1]) {
+    const zf = (d / 2 + 0.03) * fz;
+    for (const xf of [-w / 2, -w / 6, w / 6, w / 2]) add(g, new THREE.BoxGeometry(0.18, h, 0.06), beam, xf, h / 2, zf);
+    add(g, new THREE.BoxGeometry(w, 0.16, 0.06), beam, 0, h * 0.55, zf);
+    add(g, new THREE.BoxGeometry(w, 0.18, 0.06), beam, 0, h - 0.09, zf);
+  }
+  for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(0.06, 0.16, d), beam, (w / 2 + 0.03) * sx, h * 0.55, 0);
+  const roof = gableRoof(w + 0.7, d + 0.7, o.roofH || 2.2, o.roof || '#8ec9ef'); roof.position.y = h; g.add(roof);
+  // ridge + darker eaves trim
+  add(g, new THREE.BoxGeometry(0.16, 0.16, d + 0.75), std(o.trim || '#5d8fbf'), 0, h + (o.roofH || 2.2), 0);
+  // round-topped door
+  const doorMat = o.door ? glow('#f5d76e', 0.9) : std('#7a4a2a');
+  add(g, new THREE.BoxGeometry(1.1, 1.5, 0.1), doorMat, 0, 0.75 + 0.3, d / 2 + 0.06);
+  add(g, new THREE.CylinderGeometry(0.55, 0.55, 0.1, 14, 1, false, -Math.PI / 2, Math.PI), doorMat, 0, 1.8, d / 2 + 0.06, Math.PI / 2);
+  // windows with crossbars
+  const winX = o.windows || [-w / 3, w / 3];
+  for (const wx of winX) {
+    add(g, new THREE.BoxGeometry(0.9, 0.75, 0.08), glow('#ffd76a', 0.75), wx, h * 0.74, d / 2 + 0.06);
+    add(g, new THREE.BoxGeometry(1.0, 0.1, 0.1), beam, wx, h * 0.74 - 0.42, d / 2 + 0.08);
+    add(g, new THREE.BoxGeometry(0.06, 0.75, 0.1), beam, wx, h * 0.74, d / 2 + 0.09);
+  }
+  add(g, new THREE.BoxGeometry(0.55, 1.4, 0.55), std('#7a4a2a'), w / 2 - 0.7, h + 1.5, -d / 5); // chimney
+  return g;
+}
+function signBoard(text) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#b07440'; ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#9a6234'; for (let i = 0; i < 4; i++) ctx.fillRect(0, 10 + i * 14, 256, 2);
+  ctx.fillStyle = '#3b2414'; ctx.font = '36px "IM Fell English SC", Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 34);
+  const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 });
+  const g = new THREE.Group();
+  const board = mesh(new THREE.BoxGeometry(1.7, 0.42, 0.08), std('#9a6234')); g.add(board);
+  const tip = mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.08, 3), std('#9a6234')); tip.rotation.x = Math.PI / 2; tip.rotation.y = Math.PI / 2; tip.position.x = 0.95; g.add(tip);
+  for (const side of [1, -1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), mat); pl.position.z = 0.045 * side; if (side < 0) pl.rotation.y = Math.PI; g.add(pl); }
+  return g;
+}
+/** A signpost at (x, z) with arms pointing at each [label, targetX, targetZ]. */
+function signpost(parent, x, z, arms) {
+  const g = new THREE.Group(); onGround(g, x, z); parent.add(g);
+  add(g, new THREE.CylinderGeometry(0.1, 0.12, 3.4, 6), std(TIMBER), 0, 1.7, 0);
+  add(g, new THREE.ConeGeometry(0.16, 0.3, 6), std(TIMBER), 0, 3.5, 0);
+  arms.forEach(([label, tx, tz], i) => {
+    const b = signBoard(label), dx = tx - x, dz = tz - z, L = Math.hypot(dx, dz) || 1;
+    const holder = new THREE.Group(); holder.position.y = 3.0 - i * 0.55; holder.rotation.y = Math.atan2(-dz / L, dx / L); g.add(holder);
+    b.position.x = 0.75; holder.add(b);
+  });
+  return g;
+}
+function lampPost(parent, x, z, face = 0) {
+  const g = new THREE.Group(); onGround(g, x, z); g.rotation.y = face; parent.add(g);
+  add(g, new THREE.CylinderGeometry(0.1, 0.14, 3.6, 6), std('#5b3a24'), 0, 1.8, 0);
+  add(g, new THREE.CylinderGeometry(0.25, 0.3, 0.2, 8), std('#4a3022'), 0, 0.1, 0);
+  add(g, new THREE.TorusGeometry(0.45, 0.06, 6, 12, Math.PI), std('#5b3a24'), 0.45, 3.6, 0);
+  add(g, new THREE.BoxGeometry(0.36, 0.5, 0.36), std('#2b1e14'), 0.9, 3.05, 0);
+  add(g, new THREE.BoxGeometry(0.28, 0.4, 0.38), glow('#ffd36a', 2.2), 0.9, 3.05, 0);
+  add(g, new THREE.ConeGeometry(0.28, 0.22, 4), std('#2b1e14'), 0.9, 3.4, 0, 0, Math.PI / 4);
   return g;
 }
 const town = new THREE.Group(); worldGroup.add(town);
 const townFire = {};
 (() => {
   const T = W.PLACES.town;
-  // Hearth in the middle of the plaza
-  const hearth = new THREE.Group(); onGround(hearth, T.x, T.z); town.add(hearth);
-  for (let i = 0; i < 10; i++) add(hearth, new THREE.DodecahedronGeometry(0.3, 0), ruinDark, Math.cos(i * 0.63) * 1.1, 0.15, Math.sin(i * 0.63) * 1.1);
-  for (let i = 0; i < 4; i++) add(hearth, new THREE.CylinderGeometry(0.14, 0.14, 1.6, 6), std('#5a3c26'), 0, 0.14, 0, Math.PI / 2, i * Math.PI / 4);
-  townFire.f1 = add(hearth, new THREE.ConeGeometry(0.5, 1.3, 7), glow('#ff9a3a', 2.4), 0, 0.7, 0);
-  townFire.f2 = add(hearth, new THREE.ConeGeometry(0.28, 0.9, 6), glow('#ffd36a', 2.6), 0, 0.6, 0);
-  townFire.light = new THREE.PointLight('#ff9a4a', 2.6, 26, 2); townFire.light.position.y = 1.6; hearth.add(townFire.light);
-  // Houses around the plaza
-  const houses = [[-15, -10, 0.6], [14, -12, -0.5], [-18, 8, 1.6], [18, 6, -1.6], [-4, -17, 0], [6, 17, Math.PI]];
-  houses.forEach(([x, z, r], i) => cottage(town, T.x + x, T.z + z, r, { wall: i % 2 ? '#c9b48a' : '#b59a74', roof: ['#6b2a2a', '#2f5068', '#4f6b3a'][i % 3] }));
+  // ---- The summoning circle and the open Book floating above it
+  const circle = new THREE.Group(); onGround(circle, T.x, T.z); town.add(circle);
+  add(circle, new THREE.CylinderGeometry(4.6, 4.9, 0.32, 40), std('#bdbccd', { flatShading: false }), 0, 0.16, 0).receiveShadow = true;
+  add(circle, new THREE.CylinderGeometry(3.9, 3.9, 0.06, 40), std('#d9d8e6', { flatShading: false }), 0, 0.34, 0).receiveShadow = true;
+  add(circle, new THREE.CylinderGeometry(1.5, 1.5, 0.07, 32), std('#9c9ab0', { flatShading: false }), 0, 0.36, 0);
+  townFire.ring = add(circle, new THREE.TorusGeometry(3.2, 0.07, 6, 64), glow('#57dcff', 2.2), 0, 0.4, 0, Math.PI / 2);
+  townFire.dash = new THREE.Group(); townFire.dash.position.y = 0.39; circle.add(townFire.dash);
+  for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; add(townFire.dash, new THREE.BoxGeometry(0.42, 0.04, 0.1), glow('#a983ff', 1.8), Math.cos(a) * 2.3, 0, Math.sin(a) * 2.3, 0, -a + Math.PI / 2); }
+  const book = new THREE.Group(); book.position.set(0, 4.2, 0); circle.add(book);
+  for (const sx of [-1, 1]) {
+    const half = new THREE.Group(); half.rotation.z = -0.22 * sx; book.add(half);
+    add(half, new THREE.BoxGeometry(1.25, 0.08, 1.6), std('#7646c9'), 0.64 * sx, 0, 0);
+    const page = add(half, new THREE.BoxGeometry(1.15, 0.12, 1.48), glow('#fff3d6', 0.55), 0.6 * sx, 0.08, 0);
+    for (let l = 0; l < 4; l++) add(half, new THREE.BoxGeometry(0.75, 0.01, 0.05), std('#b59a74'), 0.6 * sx, 0.15, -0.45 + l * 0.3);
+    page.castShadow = false;
+  }
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 3.0, 3.8, 32, 1, true), new THREE.MeshBasicMaterial({ color: '#fff1b8', transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  cone.position.y = 2.2; circle.add(cone);
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(2.4, 32), new THREE.MeshBasicMaterial({ color: '#fff6cf', transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }));
+  halo.rotation.x = -Math.PI / 2; halo.position.y = 4.15; circle.add(halo);
+  townFire.light = new THREE.PointLight('#ffe7a8', 1.4, 18, 2); townFire.light.position.y = 3.8; circle.add(townFire.light);
+  townFire.book = book; townFire.cone = cone;
+
+  // ---- Lamps around the square
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, r = 8.6; lampPost(town, T.x + Math.cos(a) * r, T.z + Math.sin(a) * r, -a + Math.PI); }
+
+  // ---- Cottages around the square (blue roofs), the Guild Hall (purple roof)
+  const face = (x, z) => Math.atan2(T.x - x, T.z - z);
+  const houses = [[-13, -13], [13, -14], [-23, 0], [21, 2], [-22, -10]];
+  houses.forEach(([ox, oz], i) => { const x = T.x + ox, z = T.z + oz; cottage(town, x, z, face(x, z), { roof: ['#8ec9ef', '#9bd0f2', '#7fbde8'][i % 3] }); });
+  const hall = cottage(town, T.x - 2, T.z + 15, Math.PI, { w: 11, d: 5, h: 3.2, roof: '#7a5cc9', trim: '#4e3a8a', roofH: 2.4, windows: [-4, -2.2, 2.2, 4] });
+  // gable dormer with a sun window on the hall
+  const dorm = gableRoof(2.6, 1.2, 1.4, '#9a7ae0'); dorm.position.set(0, 3.2, 2.6); hall.add(dorm);
+  add(hall, new THREE.CylinderGeometry(0.32, 0.32, 0.1, 16), glow('#ffd36a', 1.2), 0, 3.75, 3.22, Math.PI / 2);
+  const hallSign = makeLabel('Guild Hall', '#f5d76e'); hallSign.position.set(0, 7, 0); hall.add(hallSign);
   // The Hearthdoor: your personal house entrance
   const hd = W.OBJECTS.housedoor;
-  const door = cottage(town, hd.x - 2.4, hd.z, Math.PI / 2, { door: true, wall: '#d8cbb0', roof: '#5a3a7a', w: 4, d: 3.6 });
-  const sign = makeLabel('Hearthdoor', '#f5d76e', 'Your house'); sign.position.set(0, 4.6, 0); door.add(sign);
-  // Market stalls by Pell and Brann
+  const door = cottage(town, hd.x - 2.6, hd.z, Math.PI / 2, { door: true, roof: '#9a6fd8', trim: '#6a4fb8', w: 4.4, d: 3.8 });
+  const sign = makeLabel('Hearthdoor', '#f5d76e', 'Your house'); sign.position.set(0, 6.2, 0); door.add(sign);
+
+  // ---- Market stalls by Pell and Brann
   for (const n of [W.NPCS.pell, W.NPCS.brann]) {
     const st = new THREE.Group(); onGround(st, n.x + 1.6, n.z - 1.2); st.rotation.y = -0.4; town.add(st);
-    for (const [px, pz] of [[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]]) add(st, new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), std('#5a3c26'), px, 1.1, pz);
-    add(st, new THREE.BoxGeometry(2.3, 0.08, 1.5), std(n === W.NPCS.pell ? '#9a3a6a' : '#7a5a3a'), 0, 2.2, 0, 0.15);
-    add(st, new THREE.BoxGeometry(2, 0.8, 1), std('#7a5a3a'), 0, 0.4, 0);
+    for (const [px, pz] of [[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]]) add(st, new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), std(TIMBER), px, 1.1, pz);
+    const awn = n === W.NPCS.pell ? ['#ff8fb5', '#fff3d6'] : ['#8ec9ef', '#fff3d6'];
+    for (let i = 0; i < 4; i++) add(st, new THREE.BoxGeometry(0.58, 0.08, 1.6), std(awn[i % 2]), -0.87 + i * 0.58, 2.25, 0, 0.18);
+    add(st, new THREE.BoxGeometry(2, 0.8, 1), std('#9a6234'), 0, 0.4, 0);
   }
-  // Well, banner, crates
-  const well = new THREE.Group(); onGround(well, T.x - 8, T.z + 4); town.add(well);
-  add(well, new THREE.CylinderGeometry(0.9, 1, 0.9, 12), ruinMat, 0, 0.45, 0);
-  for (const sx of [-1, 1]) add(well, new THREE.CylinderGeometry(0.06, 0.06, 1.8, 6), std('#5a3c26'), 0.8 * sx, 1.3, 0);
-  add(well, new THREE.ConeGeometry(1.2, 0.7, 4), std('#6b2a2a'), 0, 2.4, 0, 0, Math.PI / 4);
-  const pole = new THREE.Group(); onGround(pole, W.NPCS.ilsa.x - 1.6, W.NPCS.ilsa.z - 1.2); town.add(pole);
-  add(pole, new THREE.CylinderGeometry(0.06, 0.06, 4.4, 6), std('#5a3c26'), 0, 2.2, 0);
-  add(pole, new THREE.PlaneGeometry(1.3, 1.9), new THREE.MeshStandardMaterial({ color: '#2f5f9a', side: THREE.DoubleSide }), 0.7, 3.2, 0);
+
+  // ---- Signposts
+  const P = W.PLACES;
+  signpost(town, T.x + 4.5, T.z - 11.5, [['Shrine', P.shrine.x, P.shrine.z], ['Smith', P.smith.x, P.smith.z], ['Lake', P.lake.x, P.lake.z]]);
+  signpost(town, T.x + 7.5, T.z + 11, [['Square', T.x, T.z], ['Pond', W.POND.x, W.POND.z], ['Woods', T.x - 30, T.z - 30]]);
+
+  // ---- Fences along the roads leaving town and around the pond
+  const posts = [], rails = [];
+  const fenceLine = (pts) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 2.2));
+      for (let k = 0; k <= n; k++) { const t = k / n, x = lerp(ax, bx, t), z = lerp(az, bz, t); if (k < n || i === pts.length - 2) posts.push([x, z]); if (k < n) { const x2 = lerp(ax, bx, (k + 1) / n), z2 = lerp(az, bz, (k + 1) / n); rails.push([x, z, x2, z2]); } }
+    }
+  };
+  for (const path of W.PATHS) {
+    const [a, b] = [path[0], path[1]], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, nx = -uz, nz = ux;
+    for (const side of [1, -1]) { const s0 = PLAZA_R + 3, s1 = Math.min(L, PLAZA_R + 24); fenceLine([[a[0] + ux * s0 + nx * 3.4 * side, a[1] + uz * s0 + nz * 3.4 * side], [a[0] + ux * s1 + nx * 3.4 * side, a[1] + uz * s1 + nz * 3.4 * side]]); }
+  }
+  const PD = W.POND, pondPts = [];
+  for (let i = 0; i <= 14; i++) { const a = 0.9 + (i / 14) * 2.8; pondPts.push([PD.x + Math.cos(a) * (PD.rx + 1.6), PD.z + Math.sin(a) * (PD.rz + 1.6)]); }
+  fenceLine(pondPts);
+  const dummy = new THREE.Object3D(), wood = std('#6b4a30');
+  const postIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 1.1, 0.16), wood, posts.length);
+  posts.forEach(([x, z], i) => { dummy.position.set(x, W.heightAt(x, z) + 0.55, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); postIM.setMatrixAt(i, dummy.matrix); });
+  const railIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.08, 0.06), wood, rails.length * 2);
+  rails.forEach(([ax, az, bx, bz], i) => {
+    const L = Math.hypot(bx - ax, bz - az), mx = (ax + bx) / 2, mz = (az + bz) / 2, y = W.heightAt(mx, mz);
+    for (let r = 0; r < 2; r++) { dummy.position.set(mx, y + 0.45 + r * 0.38, mz); dummy.rotation.set(0, Math.atan2(-(bz - az), bx - ax), 0); dummy.scale.set(L, 1, 1); dummy.updateMatrix(); railIM.setMatrixAt(i * 2 + r, dummy.matrix); }
+  });
+  postIM.castShadow = railIM.castShadow = true; town.add(postIM, railIM);
+
+  // ---- The pond: sandy rim, water, lily pads, cattails
+  const pond = new THREE.Group(); town.add(pond);
+  let pondTop = -1e9;
+  for (let a = 0; a < Math.PI * 2; a += 0.3) for (const k of [0, 0.5, 1.15]) pondTop = Math.max(pondTop, W.heightAt(PD.x + Math.cos(a) * PD.rx * k, PD.z + Math.sin(a) * PD.rz * k));
+  pond.position.set(PD.x, pondTop + 0.05, PD.z);
+  const bank = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.08, 1.2, 36), std('#e2cf98', { flatShading: false })); bank.scale.set(PD.rx + 0.8, 1, PD.rz + 0.8); bank.position.y = -0.56; bank.receiveShadow = true; pond.add(bank);
+  const wat = new THREE.Mesh(new THREE.CircleGeometry(1, 36), new THREE.MeshStandardMaterial({ color: '#4aa8e6', roughness: 0.08, metalness: 0.1 })); wat.rotation.x = -Math.PI / 2; wat.scale.set(PD.rx, PD.rz, 1); wat.position.y = 0.08; pond.add(wat);
+  townFire.pond = wat;
+  [[-2, 0.6], [1.5, -1.2], [2.8, 1.1], [-0.5, -1.8]].forEach(([x, z], i) => { const pad = add(pond, new THREE.CylinderGeometry(0.42, 0.42, 0.03, 10, 1, false, 0.4, Math.PI * 1.8), std('#4f9e48'), x, 0.11, z); if (i === 2) add(pond, new THREE.SphereGeometry(0.14, 8, 6), std('#ff8fb5'), x, 0.2, z); pad.castShadow = false; });
+  for (const [x, z] of [[-4.6, -1.2], [-4.2, -1.8], [4.4, 1.9], [4.9, 1.2], [3.9, 2.4]]) { add(pond, new THREE.CylinderGeometry(0.03, 0.03, 1.5, 4), std('#5d8a3c'), x, 0.75, z); add(pond, new THREE.CylinderGeometry(0.08, 0.08, 0.35, 6), std('#7a4a2a'), x, 1.45, z); }
+
+  // ---- Barrels and flower boxes for life
+  for (const [x, z] of [[-9, -9], [10, -10], [-16.5, 9], [16, 6]]) { const b = buildFurniture('barrel'); onGround(b, T.x + x, T.z + z); town.add(b); }
+  for (const [x, z, r] of [[-17, 13.5, 0.3], [12, -11, -0.6]]) { const f = buildFurniture('flowers'); onGround(f, T.x + x, T.z + z); f.rotation.y = r; town.add(f); }
 })();
 
 const shrine = new THREE.Group(); worldGroup.add(shrine);
@@ -1018,6 +1230,27 @@ function setAuthMode(m) {
   $('authPass').autocomplete = m === 'login' ? 'current-password' : 'new-password';
   $('authErr').textContent = '';
 }
+let titleState = { me: null }; // what /api/me said about a saved login
+function showTitle(msg) {
+  $('titleBtns').hidden = false; $('authForm').hidden = true;
+  const me = titleState.me;
+  $('contWho').textContent = me && me.character ? `as ${me.character.name} · level ${me.character.level}` : '';
+  $('titleErr').textContent = msg || '';
+}
+function showAuthForm(m, msg) {
+  $('titleBtns').hidden = true; $('authForm').hidden = false; $('titleErr').textContent = '';
+  setAuthMode(m);
+  if (msg) $('authErr').textContent = msg;
+  setTimeout(() => { try { $('authUser').focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 50);
+}
+$('btnNew').onclick = () => showAuthForm('register');
+$('btnCont').onclick = () => {
+  const me = titleState.me;
+  if (me && me.character) return enterGame();
+  if (me && !me.error) return showCreate();
+  showAuthForm('login');
+};
+$('authBack').onclick = () => showTitle();
 $('tabLogin').onclick = () => setAuthMode('login');
 $('tabRegister').onclick = () => setAuthMode('register');
 $('authForm').addEventListener('submit', async (e) => {
@@ -1086,8 +1319,8 @@ function bootAuth(msg) {
   mode = 'auth';
   setExploreUI(false);
   showScreen('authScreen');
-  setAuthMode('login');
-  if (msg) $('authErr').textContent = msg;
+  if (!token) titleState.me = null;
+  showTitle(msg);
 }
 
 function onInit(d) {
@@ -1112,8 +1345,9 @@ function onInit(d) {
   mode = 'explore';
   setExploreUI(true);
   onCharacter(null);
-  camYaw = Math.atan2(W.PLACES.town.x - player.x, W.PLACES.town.z - player.z) + Math.PI;
-  if (!ch.done.main1 && ch.quests.main1 && ch.quests.main1.step === 0) toast('Welcome to Emberhollow. Find Elder Maren by the hearth.', 4200);
+  camYaw = Math.atan2(W.PLACES.town.x - player.x, W.PLACES.town.z - player.z); // look at the summoning circle
+  player.dir = camYaw;
+  if (!ch.done.main1 && ch.quests.main1 && ch.quests.main1.step === 0) toast('Welcome to Emberhollow. Find Elder Maren by the summoning circle.', 4200);
   addChat(`Welcome, ${ch.name}. ${remotes.size} other wizard${remotes.size === 1 ? '' : 's'} online.`, 'sys');
 }
 
@@ -1423,7 +1657,7 @@ function interactables() {
     if (o.sigil && ch.taken[id]) continue;
     let label = o.name;
     if (id === 'shrine_book') label = step && step.obj === 'shrine_book' ? 'Take the Book of Summoning' : 'Examine the pedestal';
-    if (id === 'hearth') label = 'Rest by the hearth';
+    if (id === 'hearth') label = 'Rest at the summoning circle';
     if (id === 'housedoor') label = 'Enter your house';
     if (id === 'sleeper') label = 'Study the Sleeper';
     if (o.sigil) label = 'Touch the sigil stone';
@@ -1920,7 +2154,7 @@ function finishDuel(r) {
         el('button', { class: 'btn-line', onclick: () => { socket.emit('bind_choice', { hardcore: true }); $('banner').hidden = true; } }, 'Hardcore pact'));
       showBanner('Bound!', [...lines, 'Write a normal bond (it always recovers), or a Hardcore pact: 30% stronger, but if it falls in a duel it is gone forever.'], 0, pick);
     } else showBanner('Victory', lines, 3800);
-  } else if (r.result === 'lose') showBanner('Defeated', ['You wake by the hearth in Emberhollow.', 'Your health is half restored.'], 3800);
+  } else if (r.result === 'lose') showBanner('Defeated', ['You wake in Emberhollow square.', 'Your health is half restored.'], 3800);
   else if (r.result === 'fled') toast('You slipped away from the duel.');
 }
 
@@ -1930,7 +2164,11 @@ const camTarget = new THREE.Vector3();
 let sendAcc = 0, lastSent = '';
 const RUN = 7.2;
 function mounted() { return !!(ch && zone === 'world' && ch.look.mount !== 'mount_none' && mode !== 'duel'); }
-function groundY(x, z) { return zone === 'world' ? Math.max(W.heightAt(x, z), W.WATER_Y - 0.5) : 0; }
+function groundY(x, z) {
+  if (zone !== 'world') return 0;
+  const T = W.PLACES.town, onCircle = Math.hypot(x - T.x, z - T.z) < 4.7 ? 0.36 : 0;
+  return Math.max(W.heightAt(x, z) + onCircle, W.WATER_Y - 0.5);
+}
 
 function updatePlayer(dt, t) {
   if (!player.avatar) return;
@@ -2015,9 +2253,10 @@ function updateMobs(dt, t) {
 }
 function updateCamera(dt) {
   if (mode === 'boot' || mode === 'auth' || mode === 'create') {
-    const a = clock.elapsedTime * 0.05;
-    camera.position.set(Math.sin(a) * 120, 52, Math.cos(a) * 120);
-    camera.lookAt(0, 0, -10);
+    // Title flyover: circle slowly above Emberhollow square, looking down at the summoning circle.
+    const a = clock.elapsedTime * 0.06, T = W.PLACES.town, y0 = W.heightAt(T.x, T.z);
+    camera.position.set(T.x + Math.sin(a) * 30, y0 + 24, T.z + Math.cos(a) * 30);
+    camera.lookAt(T.x, y0 + 1, T.z);
     return;
   }
   if (duel) {
@@ -2040,7 +2279,10 @@ function updateCamera(dt) {
 }
 function updateWorld(dt, t) {
   const f = 0.85 + Math.sin(t * 13) * 0.08 + Math.sin(t * 7.3) * 0.07;
-  townFire.light.intensity = 2.6 * f; townFire.f1.scale.set(1, f, 1); townFire.f2.scale.set(1, 1.1 * f, 1);
+  townFire.light.intensity = 1.4 * f;
+  townFire.book.position.y = 4.2 + Math.sin(t * 1.4) * 0.18; townFire.book.rotation.y = Math.sin(t * 0.3) * 0.25;
+  townFire.dash.rotation.y = t * 0.25; townFire.ring.material.emissiveIntensity = 1.8 + Math.sin(t * 2.2) * 0.5;
+  townFire.cone.material.opacity = 0.14 + Math.sin(t * 1.7) * 0.05;
   if (shrineBook.visible) { shrineBook.rotation.y = t * 0.6; shrineBook.position.y = 3.1 + Math.sin(t * 1.8) * 0.15; shrineBook.userData.ring.rotation.z = t; }
   sleeperRunes.forEach((r, i) => { r.material.emissiveIntensity = 0.9 + Math.sin(t * 1.1 + i * 0.7) * 0.6; });
   for (const s of Object.values(sigilMeshes)) { s.ring.rotation.y = t * 1.2; s.ring.position.y = 3.9 + Math.sin(t * 2) * 0.12; }
@@ -2052,10 +2294,10 @@ function updateWorld(dt, t) {
   inkSky = lerp(inkSky, inkSkyTarget, Math.min(dt * 2, 1));
   if (zone === 'world') {
     scene.fog.color.copy(FOG_DUSK).lerp(new THREE.Color('#3a2238'), inkSky);
-    scene.fog.near = 55; scene.fog.far = 240;
+    scene.fog.near = lerp(90, 55, inkSky); scene.fog.far = lerp(320, 240, inkSky);
     sky.material.color.setRGB(1, 1, 1).lerp(new THREE.Color('#5a3050'), inkSky);
-    hemi.intensity = lerp(0.75, 0.35, inkSky);
-    sun.intensity = lerp(1.7, 0.6, inkSky);
+    hemi.intensity = lerp(DAY.hemi, 0.35, inkSky);
+    sun.intensity = lerp(DAY.sun, 0.6, inkSky);
   } else {
     scene.fog.color.copy(FOG_HOUSE); scene.fog.near = 30; scene.fog.far = 90;
     hemi.intensity = 0.6; sun.intensity = 0.4;
@@ -2105,11 +2347,14 @@ function frame() {
 // ============================================================================ start
 async function boot() {
   requestAnimationFrame(frame);
-  if (!token) return bootAuth();
-  const r = await api('/api/me').catch(() => ({ error: 'Could not reach the server.' }));
-  if (r.error) { if (/log in/i.test(r.error)) { store.del('kr.token'); token = null; } return bootAuth(/log in/i.test(r.error) ? '' : r.error); }
-  if (!r.character) return showCreate();
-  enterGame();
+  if (token) {
+    $('loading').textContent = 'Opening the Book…';
+    const r = await api('/api/me').catch(() => ({ error: 'Could not reach the server.' }));
+    if (r.error && /log in/i.test(r.error)) { store.del('kr.token'); token = null; }
+    else if (!r.error) titleState.me = r;
+    return bootAuth(r.error && !/log in/i.test(r.error) ? r.error : '');
+  }
+  bootAuth();
 }
 window.__kr = { get mode() { return mode; }, get ch() { return ch; }, get duel() { return duel; }, remotes, mobs, player, get zone() { return zone; }, get houseState() { return houseState; } };
 boot();

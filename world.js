@@ -13,6 +13,10 @@
   const RIM = 132;
   const WATER_Y = -1.1;
   const LAKE = { x: -58, z: 22, r: 24 };
+  // The little pond beside Emberhollow square (an ellipse you can't walk into).
+  const POND = { x: -13, z: 86, rx: 5, rz: 3.3 };
+  // Where every wizard appears when they log in: the south edge of the square, facing the summoning circle.
+  const SPAWN = { x: 0, z: 87 };
   const PLACES = {
     town: { x: 0, z: 78, name: 'Emberhollow' },
     shrine: { x: -12, z: -88, name: 'Sunken Shrine' },
@@ -46,7 +50,7 @@
     return h;
   }
   const FLATS = [
-    { x: PLACES.town.x, z: PLACES.town.z, r: 22 },
+    { x: PLACES.town.x, z: PLACES.town.z, r: 32 },
     { x: PLACES.shrine.x, z: PLACES.shrine.z, r: 17 },
     { x: PLACES.smith.x, z: PLACES.smith.z, r: 12 },
   ].map((f) => Object.assign(f, { h: baseHeight(f.x, f.z) }));
@@ -67,13 +71,14 @@
   /** Can a character or monster stand here? */
   function walkable(x, z) {
     const h = heightAt(x, z);
-    return Math.hypot(x, z) < RIM - 8 && h < 15 && h > WATER_Y - 0.5;
+    const px = (x - POND.x) / POND.rx, pz = (z - POND.z) / POND.rz;
+    return Math.hypot(x, z) < RIM - 8 && h < 15 && h > WATER_Y - 0.5 && px * px + pz * pz > 1;
   }
 
   // ===================================================================== people + objects
   const NPCS = {
-    maren: { name: 'Elder Maren', title: 'Village elder', x: 2.4, z: 75.8, look: { robe: '#6b6a78', trim: '#c9b48a', hat: '#4a4858', beard: '#e8e4f0', staff: '#93b8ff' } },
-    tomas: { name: 'Guard Tomas', title: 'Emberhollow watch', x: -7, z: 86, look: { robe: '#5a3a2a', trim: '#c9b48a', hood: true, staff: '#e8823a' } },
+    maren: { name: 'Elder Maren', title: 'Village elder', x: 6.2, z: 80.5, look: { robe: '#6b6a78', trim: '#c9b48a', hat: '#4a4858', beard: '#e8e4f0', staff: '#93b8ff' } },
+    tomas: { name: 'Guard Tomas', title: 'Emberhollow watch', x: -6.5, z: 83.2, look: { robe: '#5a3a2a', trim: '#c9b48a', hood: true, staff: '#e8823a' } },
     oda: { name: 'Oda the Fisher', title: 'Glasswater Lake', x: -36, z: 41, look: { robe: '#3d6f8c', trim: '#e8e4f0', hat: '#2f5068', skin: '#c99a74' } },
     vesk: { name: 'Vesk the Smith', title: 'Black market', x: 83.6, z: -8.2, look: { robe: '#2a2230', trim: '#7a3a2a', hood: true, skin: '#a87a5a', lantern: true } },
     ilsa: { name: 'Captain Ilsa', title: 'Free Wizards', x: -3, z: 72, look: { robe: '#2f5f9a', trim: '#e6c35c', hat: '#1f3f6a', staff: '#e6c35c' }, faction: 'free' },
@@ -82,7 +87,7 @@
   };
   const OBJECTS = {
     shrine_book: { name: 'The Book of Summoning', x: -12, z: -88, r: 6 },
-    hearth: { name: 'Emberhollow hearth', x: 0, z: 78, r: 4 },
+    hearth: { name: 'Summoning circle', x: 0, z: 78, r: 6 },
     housedoor: { name: 'Hearthdoor (your house)', x: -14, z: 74, r: 4 },
     sleeper: { name: 'The Sleeper', x: 36, z: -116, r: 44 },
     sig1: { name: 'Sigil stone', x: -78, z: -30, r: 4, sigil: true },
@@ -248,7 +253,7 @@
    */
   const QUESTS = {
     main1: { title: 'The Book of Summoning', main: true, giver: 'maren', reward: { xp: 300, gold: 100, cosmetic: 'back_book' }, steps: [
-      { type: 'talk', npc: 'maren', text: 'Talk to Elder Maren by the hearth in Emberhollow.' },
+      { type: 'talk', npc: 'maren', text: 'Talk to Elder Maren at the summoning circle in the square.' },
       { type: 'interact', obj: 'shrine_book', text: 'Find the Book of Summoning in the Sunken Shrine, north along the old road.' },
       { type: 'event', event: 'win:any', count: 2, text: 'Win 2 duels against wild monsters.' },
       { type: 'event', event: 'bind', count: 1, text: 'Weaken a wild monster below 40%, then play Bind.' },
@@ -369,7 +374,7 @@
   ];
 
   return {
-    RIM, WATER_Y, LAKE, PLACES, PATHS, FLATS, NPCS, OBJECTS, SPHERES,
+    RIM, WATER_Y, LAKE, POND, SPAWN, PLACES, PATHS, FLATS, NPCS, OBJECTS, SPHERES,
     RANKS, SCHOOLS, CARDS, SPECIES, BESTIARY, BIND_BASE, REWARD, SPAWNS,
     MAX_LEVEL, MAX_SLOTS, UPGRADES, QUESTS, SHOP,
     COSMETICS, COSMETIC_SLOTS, MOUNT_SPEED, DROPS, DYES, DYE_COST, defaultLook, HOUSES, FURNITURE, MAX_FURNITURE,

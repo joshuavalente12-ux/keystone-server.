@@ -92,7 +92,7 @@ class PgStore {
 
 // ======================================================================= game core
 const OP = { UPDATE: 0, JOIN: 1, LEAVE: 2, CHAT: 3, MOB: 4, MOB_SPAWN: 5, MOB_GONE: 6, DUEL_OPEN: 7, DUEL_CLOSE: 8, LEVEL: 9, ZONE: 10, LOOK: 11 };
-const TOWN_SPAWN = { x: 0, z: 90 };
+const TOWN_SPAWN = World.SPAWN;
 const PLAN_MS = 30000;
 const EVENT_MS = 1150;
 const HAND_SIZE = 5;
@@ -224,6 +224,8 @@ function createCore(opts) {
     const raw = await store.getCharacter(username);
     if (!raw) return { error: 'Create a character first.' };
     const ch = fixCharacter(raw);
+    // Everyone, new or returning, appears in Emberhollow square by the summoning circle.
+    ch.x = round2(TOWN_SPAWN.x + rnd(-2.5, 2.5)); ch.z = round2(TOWN_SPAWN.z + rnd(-1, 1));
     const t = now();
     const p = {
       connId, username, id: nextPlayerId++, ch, x: ch.x, z: ch.z, dir: 0, anim: 0, zone: 'world', worldPos: null,
@@ -388,7 +390,7 @@ function createCore(opts) {
     const npc = World.NPCS[id];
     if (!npc || !near(p, npc.x, npc.z, 7) || p.duelId) return;
     const ch = p.ch;
-    if (id === 'maren' && ch.faction === 'free') return openDialog(p, id, [L('', 'Maren is gone. Her chair by the hearth is still warm.')]);
+    if (id === 'maren' && ch.faction === 'free') return openDialog(p, id, [L('', 'Maren is gone. Her place by the summoning circle is still warm.')]);
     if (npc.faction && ch.faction !== npc.faction) return openDialog(p, id, [L(npc.name, 'Move along, traveller. Free Wizards business.')]);
 
     // 1. Quest steps that need this person
@@ -466,7 +468,7 @@ function createCore(opts) {
       if (!step || step.type !== 'choose') return;
       ch.faction = value.slice(8);
       if (ch.faction === 'free') {
-        openDialog(p, 'maren', [L('Elder Maren', 'Then he will take it from you himself.'), L('', 'Maren steps into the smoke and is gone. By the hearth, Captain Ilsa of the Free Wizards is waiting for you.')]);
+        openDialog(p, 'maren', [L('Elder Maren', 'Then he will take it from you himself.'), L('', 'Maren steps into the smoke and is gone. By the summoning circle, Captain Ilsa of the Free Wizards is waiting for you.')]);
         transport.send(p.connId, 'chapter', { faction: 'free' });
       } else {
         openDialog(p, 'maren', [L('Elder Maren', 'Wise. Wear this.'), L('', 'She presses a seal of wet ink into the cover of your Book. The Inkbound Shades will no longer hunt you. The Free Wizards will.')]);
@@ -503,7 +505,7 @@ function createCore(opts) {
     }
     if (id === 'hearth') {
       ch.hp = World.maxHp(ch.level);
-      toast(p, 'You rest by the hearth. Fully healed.');
+      toast(p, 'You rest in the glow of the summoning circle. Fully healed.');
       return changed(p);
     }
     if (id === 'sleeper') {
