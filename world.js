@@ -35,12 +35,12 @@
   const BOUNDS = { x: 8000, z: 10000 };
   const REGIONS = [
     { id: 'vale', name: 'Hollow Vale', x: 0, z: 0, lv: [1, 3], elev: 4, mtn: 0, grass: ['#4ea23a', '#5fb446', '#78c255'], trees: ['#5b3fa8', '#7350bf', '#1f7f74', '#2b9486', '#2f7d45', '#3c9a55'], forest: 0.45, species: ['mossling', 'gloomwisp'] },
-    { id: 'brightmoor', name: 'Brightmoor', town: 'Millbrook', x: 2600, z: 400, lv: [3, 6], elev: 6, mtn: 0, grass: ['#6aa83a', '#86b843', '#a7c45a'], trees: ['#3f8f3a', '#5aa845', '#7cb84a', '#c9a23a'], forest: 0.32, species: ['mossling', 'thornback', 'sparkpup', 'sproutling'] },
-    { id: 'saltmere', name: 'Saltmere Coast', town: 'Saltmere', x: 600, z: 4000, lv: [5, 9], elev: 3, mtn: 0, grass: ['#5aa07a', '#6fb38a', '#9cc79a'], trees: ['#2c8a7e', '#3bb3a0', '#4f9e9a', '#6fc2b5'], forest: 0.28, species: ['gloomwisp', 'frostfawn', 'mossling', 'stormhound'] },
-    { id: 'duskwood', name: 'Duskwood', town: 'Lanternfall', x: -3200, z: 2600, lv: [8, 12], elev: 6, mtn: 0.1, grass: ['#3e5a3c', '#4a6a48', '#584e74'], trees: ['#4a3496', '#5b3fa8', '#3a2a70', '#2a5a5a'], forest: 0.75, species: ['shadekit', 'gloomwisp', 'inkshade', 'thornback'] },
-    { id: 'ashen', name: 'Ashen Reach', town: 'Cinderholt', x: -4300, z: -2300, lv: [11, 15], elev: 14, mtn: 0.35, grass: ['#6b625c', '#7a6e62', '#5a524c'], trees: ['#4a4040', '#5a4a40', '#8a5a3a'], forest: 0.14, species: ['emberkit', 'thornback', 'stormhound'] },
-    { id: 'frostfell', name: 'Frostfell', town: 'Rimeguard', x: 800, z: -6500, lv: [14, 18], elev: 26, mtn: 0.45, grass: ['#dfe8f2', '#eef3fa', '#c9d6e6'], trees: ['#2f5f5a', '#3a6f6a', '#dfe9f4'], forest: 0.38, species: ['frostfawn', 'stormhound', 'runeowl'] },
-    { id: 'starhollow', name: 'Starhollow Heights', town: 'Starhollow', x: 4800, z: -3600, lv: [16, 20], elev: 34, mtn: 0.4, grass: ['#4f8f7a', '#5e9f8a', '#7a7ab8'], trees: ['#4a4fae', '#5a62c8', '#2f9e8f', '#9a6fd8'], forest: 0.42, species: ['runeowl', 'sparkpup', 'stormhound', 'gloomwisp'] },
+    { id: 'brightmoor', story: 'thornback', name: 'Brightmoor', town: 'Millbrook', x: 2600, z: 400, lv: [3, 6], elev: 6, mtn: 0, grass: ['#6aa83a', '#86b843', '#a7c45a'], trees: ['#3f8f3a', '#5aa845', '#7cb84a', '#c9a23a'], forest: 0.32, species: ['mossling', 'thornback', 'sparkpup', 'sproutling'] },
+    { id: 'saltmere', story: 'stormhound', name: 'Saltmere Coast', town: 'Saltmere', x: 600, z: 4000, lv: [5, 9], elev: 3, mtn: 0, grass: ['#5aa07a', '#6fb38a', '#9cc79a'], trees: ['#2c8a7e', '#3bb3a0', '#4f9e9a', '#6fc2b5'], forest: 0.28, species: ['gloomwisp', 'frostfawn', 'mossling', 'stormhound'] },
+    { id: 'duskwood', story: 'shadekit', name: 'Duskwood', town: 'Lanternfall', x: -3200, z: 2600, lv: [8, 12], elev: 6, mtn: 0.1, grass: ['#3e5a3c', '#4a6a48', '#584e74'], trees: ['#4a3496', '#5b3fa8', '#3a2a70', '#2a5a5a'], forest: 0.75, species: ['shadekit', 'gloomwisp', 'inkshade', 'thornback'] },
+    { id: 'ashen', story: 'emberkit', name: 'Ashen Reach', town: 'Cinderholt', x: -4300, z: -2300, lv: [11, 15], elev: 14, mtn: 0.35, grass: ['#6b625c', '#7a6e62', '#5a524c'], trees: ['#4a4040', '#5a4a40', '#8a5a3a'], forest: 0.14, species: ['emberkit', 'thornback', 'stormhound'] },
+    { id: 'frostfell', story: 'frostfawn', name: 'Frostfell', town: 'Rimeguard', x: 800, z: -6500, lv: [14, 18], elev: 26, mtn: 0.45, grass: ['#dfe8f2', '#eef3fa', '#c9d6e6'], trees: ['#2f5f5a', '#3a6f6a', '#dfe9f4'], forest: 0.38, species: ['frostfawn', 'stormhound', 'runeowl'] },
+    { id: 'starhollow', story: 'runeowl', name: 'Starhollow Heights', town: 'Starhollow', x: 4800, z: -3600, lv: [16, 20], elev: 34, mtn: 0.4, grass: ['#4f8f7a', '#5e9f8a', '#7a7ab8'], trees: ['#4a4fae', '#5a62c8', '#2f9e8f', '#9a6fd8'], forest: 0.42, species: ['runeowl', 'sparkpup', 'stormhound', 'gloomwisp'] },
   ];
   const REGION = Object.fromEntries(REGIONS.map((r) => [r.id, r]));
   // Roads (x, z points). The first four leave the Vale through mountain passes.
@@ -342,8 +342,11 @@
     inkshade: { name: 'Inkbound Shade', rank: 'C', el: 'ink', hp: 620, pips: 3, unbindable: true, summon: { hp: 400, dmg: [90, 120] },
       moves: [{ name: 'Ink Lash', pips: 0, dmg: [65, 85] }, { name: 'Unwrite', pips: 2, dmg: [150, 180], drain: 0.5 }, { name: 'Black Page', pips: 4, dmg: [140, 170], all: true }],
       lore: 'A servant of the Archivist, written into being. No free Book can bind it.' },
+    archivist: { name: 'The Archivist', rank: 'A', el: 'ink', hp: 1300, pips: 4, boss: true, unbindable: true, summon: { hp: 900, dmg: [150, 190] },
+      moves: [{ name: 'Strike Through', pips: 0, dmg: [90, 115] }, { name: 'Footnote', pips: 2, dmg: [150, 180], drain: 0.4 }, { name: 'Erase', pips: 4, dmg: [150, 185], all: true }, { name: 'Rewrite', pips: 3, heal: 300 }],
+      lore: 'He took every Book in the land and wrote himself into the sky. His quill never dries. Bring your whole party.' },
   };
-  const BESTIARY = ['emberkit', 'sparkpup', 'frostfawn', 'sproutling', 'shadekit', 'runeowl', 'mossling', 'gloomwisp', 'thornback', 'stormhound', 'valewyrm', 'inkshade'];
+  const BESTIARY = ['emberkit', 'sparkpup', 'frostfawn', 'sproutling', 'shadekit', 'runeowl', 'mossling', 'gloomwisp', 'thornback', 'stormhound', 'valewyrm', 'inkshade', 'archivist'];
   // The first summon your Book gives you matches your school.
   const STARTERS = {
     ember: { sp: 'emberkit', intro: 'A fox kit with a burning tail climbs out of the pages.' },
@@ -354,7 +357,7 @@
     arcane: { sp: 'runeowl', intro: 'An owl inked with glowing runes flutters up out of the pages.' },
   };
   const BIND_BASE = { F: 0.9, E: 0.78, D: 0.62, C: 0.46, B: 0.3, A: 0.15, S: 0 };
-  const REWARD = { F: { xp: 40, gold: 8 }, E: { xp: 60, gold: 12 }, D: { xp: 90, gold: 18 }, C: { xp: 140, gold: 30 }, B: { xp: 420, gold: 120 } };
+  const REWARD = { F: { xp: 40, gold: 8 }, E: { xp: 60, gold: 12 }, D: { xp: 90, gold: 18 }, C: { xp: 140, gold: 30 }, B: { xp: 420, gold: 120 }, A: { xp: 900, gold: 300 } };
 
   // Wild monster spawns (species, x, z). Inkbound only appear once someone has woken a Book.
   const SPAWNS = [
@@ -363,6 +366,7 @@
     ['gloomwisp', 60, 20], ['stormhound', 60, -70], ['stormhound', -60, -80], ['stormhound', 20, -66], ['thornback', -80, 40],
     ['gloomwisp', 90, 60], ['valewyrm', -58, 22], ['inkshade', -50, -45], ['inkshade', 36, -52], ['inkshade', 70, 50],
   ];
+  const SPIRE = { x: 0, z: 0 };
   // Each region beyond the Vale gets its own monsters, tougher the farther you go. [species, x, z, level]
   (function regionSpawns() {
     const R = rng(4242);
@@ -379,7 +383,24 @@
         SPAWNS.push([sp, Math.round(x), Math.round(z), lv]);
         n++;
       }
+      // the main story's monsters always have a pack close to town
+      if (reg.story) {
+        let m = 0; guard = 0;
+        while (m < 5 && guard++ < 3000) {
+          const a = R() * Math.PI * 2, d = 130 + R() * 330, x = reg.x + Math.sin(a) * d, z = reg.z + Math.cos(a) * d;
+          if (!walkable(x, z) || heightAt(x, z) < WATER_Y + 0.5 || roadDist(x, z, 20) < 12) continue;
+          SPAWNS.push([reg.story, Math.round(x), Math.round(z), reg.lv[0] + Math.floor(R() * 2)]);
+          m++;
+        }
+      }
     }
+    // The Archivist waits at his Spire in Starhollow Heights.
+    const sh = REGION.starhollow;
+    for (let i = 0; i < 200; i++) {
+      const x = sh.x + 520 + Math.sin(i) * i * 2, z = sh.z - 420 + Math.cos(i) * i * 2;
+      if (walkable(x, z) && walkable(x + 4, z) && walkable(x, z + 4) && roadDist(x, z, 30) > 15) { SPIRE.x = Math.round(x); SPIRE.z = Math.round(z); break; }
+    }
+    SPAWNS.push(['archivist', SPIRE.x, SPIRE.z, 18]);
   })();
 
   // ===================================================================== progression
@@ -467,6 +488,59 @@
       { type: 'talk', npc: 'oda', text: 'Tell Oda the lake is safe.' },
     ] },
   };
+
+  // ===================================================================== the main story (Book One)
+  // After Chapter I you follow the Archivist's trail through every region, ending at his Spire.
+  QUESTS.free1.next = 'story2'; QUESTS.ink1.next = 'story2';
+  const T_ = Object.fromEntries(TOWNS.map((t) => [t.region, t]));
+  const at = (rid) => ({ x: T_[rid].x, z: T_[rid].z });
+  const STORY = [
+    ['story2', 'Chapter II · The Withered Fields', 'brightmoor', 'inn_millbrook', 'thornback', 4,
+      'Take the east road out of the Vale to Millbrook in Brightmoor. Touch its wayshrine.',
+      ['You\'re the one with the woken Book? Then you came at a bad time.', 'Our wheat turns to ink overnight. Black and dripping, like a page left in the rain. And the Thornbacks went mad the same week.', 'Something is writing on them. Put them down, four at least, and we\'ll see what they carry.'],
+      'Defeat 4 ink-maddened Thornbacks in the fields around Millbrook.',
+      ['They\'ve gone quiet. And look what was caught in one\'s spines.', '* A torn page in the Archivist\'s hand: "Saltmere. The tide keeps what I cannot."', 'Saltmere is down the south road. Go careful, wizard.']],
+    ['story3', 'Chapter III · What the Tide Keeps', 'saltmere', 'inn_saltmere', 'stormhound', 4,
+      'Follow the road south to Saltmere on the coast. Touch its wayshrine.',
+      ['A page, you say? The tide brought something in a month back. A chest, sealed with ink.', 'Stormhounds circle it every night. Drive four of them off and we\'ll open it together.'],
+      'Drive off 4 Stormhounds along the Saltmere shore.',
+      ['* Inside the chest lies a quill as long as your arm, still wet.', 'That\'s his. The Archivist\'s own quill. And there\'s writing on the lid: "Lanternfall keeps my lamps."', 'Lanternfall is in Duskwood, west along the coast road. Mind the dark.']],
+    ['story4', 'Chapter IV · Lanterns in Duskwood', 'duskwood', 'inn_lanternfall', 'shadekit', 5,
+      'Take the coast road west into Duskwood and find Lanternfall. Touch its wayshrine.',
+      ['Hide that quill before the forest smells it. Our lanterns burn with ink now, and the Shadekits drink the light.', 'Every one of them has a line of his writing on its fur. Unwrite five and the woods might breathe again.'],
+      'Defeat 5 ink-touched Shadekits in Duskwood.',
+      ['The lanterns burn clean. Thank you.', '* One Shadekit dropped a scorched map of the Ashen Reach. A library is circled in red: the Ash Archive.', 'Cinderholt is north of here, up through the ash. He burns books there to keep his own pages warm.']],
+    ['story5', 'Chapter V · The Ash Archive', 'ashen', 'inn_cinderholt', 'emberkit', 5,
+      'Climb north into the Ashen Reach to Cinderholt. Touch its wayshrine.',
+      ['The library on that map? It\'s real. Smoke has poured out of it for a hundred years.', 'The Emberkits guard it now. Fire answers to him out here. Break their hold, five of them, and the doors will open.'],
+      'Defeat 5 Emberkits guarding the Ash Archive.',
+      ['* Among the cinders lies one page that would not burn. It belongs to your Book, torn out long ago.', '* As you touch it, your Book glows and a name burns across the cover: RIMEGUARD.', 'North, then. Past the glacier, into Frostfell. Take the westway road back and the north pass. Dress warm.']],
+    ['story6', 'Chapter VI · Frost on the Spine', 'frostfell', 'inn_rimeguard', 'frostfawn', 5,
+      'Travel north to Rimeguard in Frostfell. Touch its wayshrine.',
+      ['Rimeguard watches the Spine, the long mountain. The Archivist\'s tower stood on it once, before he carried it away to Starhollow.', 'The Frostfawns carry the old keys in their antlers. Free five of them from his ink and the key will show itself.'],
+      'Free 5 Frostfawns from the Archivist\'s ink.',
+      ['* A key of clear ice, carved with an open eye, rests in the snow.', 'That opens his Spire. Starhollow Heights, east along the glacier road. That is where this ends.']],
+    ['story7', 'Chapter VII · The Last Page', 'starhollow', 'inn_starhollow', 'runeowl', 4,
+      'Follow the glacier road east to Starhollow Heights. Touch its wayshrine.',
+      ['I\'ve watched his Spire for years. Every night he writes a little more of the sky away.', 'The Runeowls guard the stair. Clear four of them, then climb and face him. Do not go alone.'],
+      'Clear 4 Runeowls guarding the Spire stair.',
+      null],
+  ];
+  STORY.forEach(([id, title, rid, inn, prey, count, reach, brief, hunt, report], i) => {
+    const steps = [
+      { type: 'interact', obj: 'ws_' + rid, text: reach },
+      { type: 'talk', npc: inn, text: `Speak with ${NPCS[inn].name} at the ${T_[rid].name} Inn.`, say: brief },
+      { type: 'event', event: 'win:' + prey, count, text: hunt, at: at(rid) },
+    ];
+    if (report) steps.push({ type: 'talk', npc: inn, text: `Return to ${NPCS[inn].name} in ${T_[rid].name}.`, say: report });
+    else {
+      steps.push({ type: 'event', event: 'win:archivist', count: 1, text: 'Climb to the Archivist\'s Spire and defeat the Archivist. Bring your whole party.', at: SPIRE });
+      steps.push({ type: 'talk', npc: inn, text: `Return to ${NPCS[inn].name} in Starhollow.`, say: ['The sky... it\'s coming back, star by star.', '* The Archivist\'s quill cracks in two. Far away, every stolen Book in the land shakes itself awake.'],
+        sayBy: { free: ['Captain Ilsa\'s Free Wizards will sing about this in every town. You did it.'], inkbound: ['Maren wanted his ink. Now there is none left to want. Perhaps she is finally free of it too.'] } });
+    }
+    QUESTS[id] = { title, main: true, region: rid, next: STORY[i + 1] ? STORY[i + 1][0] : null, chapter: i + 2,
+      reward: i === STORY.length - 1 ? { xp: 3000, gold: 1500, cosmetic: 'back_wings' } : { xp: 400 + i * 350, gold: 150 + i * 80 }, steps };
+  });
 
   for (const t of TOWNS) {
     const ik = INNKEEPERS[t.region];
@@ -579,7 +653,7 @@
 
   return {
     RIM, WATER_Y, LAKE, POND, SPAWN, PLACES, PATHS, FLATS, NPCS, OBJECTS, SPHERES,
-    BOUNDS, REGIONS, REGION, ROADS, TOWNS, SEA, WAYSHRINES, INNKEEPERS, roadDist, regionAt, rng, mobScale, VALE_OUT,
+    BOUNDS, REGIONS, REGION, ROADS, TOWNS, SEA, WAYSHRINES, INNKEEPERS, SPIRE, roadDist, regionAt, rng, mobScale, VALE_OUT,
     RANKS, SCHOOLS, CARDS, SPECIES, STARTERS, BESTIARY, BIND_BASE, REWARD, SPAWNS,
     MAX_LEVEL, MAX_SLOTS, UPGRADES, QUESTS, SHOP,
     COSMETICS, COSMETIC_SLOTS, MOUNT_SPEED, DROPS, DYES, DYE_COST, defaultLook, HOUSES, FURNITURE, MAX_FURNITURE,

@@ -102,7 +102,9 @@
   #actions { right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
   #actions .mini { display: flex; gap: 8px; }
   #btnAct { min-height: 50px; max-width: 230px; font-size: 16px; }
-  #btnBook { font-family: var(--display); letter-spacing: .06em; }
+  #btnBook, #btnMap { font-family: var(--display); letter-spacing: .06em; }
+  #btnMute { padding: 10px 12px; }
+  #quests .way { font: 600 12px var(--ui); color: #6b4a2a; margin-top: 2px; }
   #chat { left: calc(10px + env(safe-area-inset-left, 0px)); bottom: calc(160px + env(safe-area-inset-bottom, 0px)); width: min(340px, calc(100vw - 20px)); display: grid; gap: 6px; }
   #chatLog { max-height: 150px; overflow-y: auto; padding: 6px 10px; font-size: 14px; }
   #chatLog:empty { display: none; }
@@ -230,7 +232,9 @@
 <div class="hud" id="actions" hidden>
   <button class="btn btn-ember" id="btnAct" hidden></button>
   <div class="mini">
+    <button class="btn" id="btnMute" aria-label="Sound">🔊</button>
     <button class="btn" id="btnChat" aria-label="Chat">Chat</button>
+    <button class="btn" id="btnMap">Map</button>
     <button class="btn" id="btnBook">Book</button>
   </div>
 </div>
@@ -733,8 +737,14 @@ function buildAvatar(look, school) {
   if (rs === 'scale') for (let i = 0; i < 8; i++) add(body, new THREE.ConeGeometry(0.08, 0.2, 4), glow('#63e4d4', 0.8), Math.cos(i) * 0.45, 0.5 + (i % 3) * 0.25, Math.sin(i) * 0.45, Math.PI);
   add(body, new THREE.SphereGeometry(0.27, 12, 10), std('#e2b98f'), 0, 1.82, 0);
   for (const sx of [-1, 1]) add(body, new THREE.SphereGeometry(0.035, 6, 5), new THREE.MeshBasicMaterial({ color: '#1d1a12' }), 0.09 * sx, 1.86, 0.24);
-  const armL = add(body, new THREE.CylinderGeometry(0.09, 0.13, 0.75, 6), std(robe), -0.42, 1.2, 0.05, 0, 0, 0.35);
-  const armR = add(body, new THREE.CylinderGeometry(0.09, 0.13, 0.75, 6), std(robe), 0.42, 1.2, 0.05, 0, 0, -0.35);
+  // Arms hang from shoulder pivots so they swing naturally; the right hand holds the staff.
+  const arm = (sx) => {
+    const sh = new THREE.Group(); sh.position.set(0.4 * sx, 1.55, 0.05); sh.rotation.z = 0.3 * sx; body.add(sh);
+    add(sh, new THREE.CylinderGeometry(0.09, 0.13, 0.72, 6), std(robe), 0, -0.36, 0);
+    add(sh, new THREE.SphereGeometry(0.085, 8, 6), std('#e2b98f'), 0, -0.76, 0.02);
+    return sh;
+  };
+  const armL = arm(-1), armR = arm(1);
 
   const hs = styleOf(look, 'hat');
   if (hs === 'pointed') { add(body, new THREE.CylinderGeometry(0.56, 0.56, 0.05, 16), std(hatC), 0, 2.04, 0); add(body, new THREE.ConeGeometry(0.33, 1.05, 12), std(hatC), 0, 2.58, -0.06, -0.18); }
@@ -751,14 +761,18 @@ function buildAvatar(look, school) {
 
   const ss = styleOf(look, 'staff');
   const gemC = W.SCHOOLS[school] ? W.SCHOOLS[school].color : '#93b8ff';
+  let staffG = null, tip = new THREE.Object3D(), gem = null;
   if (ss !== 'none') {
     const wood = ss === 'bone' ? '#e8e2c8' : ss === 'crystal' ? '#6a7a8a' : ss === 'ember' ? '#3a2a22' : '#5c3f28';
-    add(body, new THREE.CylinderGeometry(0.04, 0.05, 2.1, 6), std(wood), 0.62, 1.05, 0.12);
-    if (ss === 'crystal') add(body, new THREE.OctahedronGeometry(0.22, 0), glow('#aee8ff', 1.8), 0.62, 2.3, 0.12).scale.set(1, 1.6, 1);
-    else if (ss === 'ember') add(body, new THREE.ConeGeometry(0.14, 0.42, 7), glow('#ff8a3a', 2.4), 0.62, 2.3, 0.12);
-    else if (ss === 'bone') add(body, new THREE.SphereGeometry(0.15, 8, 6), std('#e8e2c8'), 0.62, 2.22, 0.12);
-    else add(body, new THREE.OctahedronGeometry(0.13, 0), glow(gemC, 1.6), 0.62, 2.18, 0.12);
-  }
+    // gripped in the right hand, upright when the arm hangs
+    staffG = new THREE.Group(); staffG.position.set(0, -0.74, 0.06); staffG.rotation.z = -0.3; armR.add(staffG);
+    add(staffG, new THREE.CylinderGeometry(0.04, 0.05, 2.1, 6), std(wood), 0, 0.2, 0);
+    if (ss === 'crystal') (gem = add(staffG, new THREE.OctahedronGeometry(0.22, 0), glow('#aee8ff', 1.8), 0, 1.45, 0)).scale.set(1, 1.6, 1);
+    else if (ss === 'ember') gem = add(staffG, new THREE.ConeGeometry(0.14, 0.42, 7), glow('#ff8a3a', 2.4), 0, 1.45, 0);
+    else if (ss === 'bone') gem = add(staffG, new THREE.SphereGeometry(0.15, 8, 6), std('#e8e2c8'), 0, 1.37, 0);
+    else gem = add(staffG, new THREE.OctahedronGeometry(0.13, 0), glow(gemC, 1.6), 0, 1.33, 0);
+    tip.position.y = 1.45; staffG.add(tip);
+  } else { tip.position.y = -0.9; armR.add(tip); }
 
   const bs = styleOf(look, 'back');
   let wings = null, orbit = null, cape = null;
@@ -770,26 +784,47 @@ function buildAvatar(look, school) {
   let mount = null;
   if (ms !== 'none') { mount = buildMount(ms); root.add(mount); }
 
-  root.userData = { body, rider, armL, armR, wings, orbit, cape, mount, phase: Math.random() * 6, walk: 0, mounted: false };
+  root.userData = { body, rider, armL, armR, staffG, tip, gem, wings, orbit, cape, mount, phase: Math.random() * 6, walk: 0, mounted: false, castT: 0 };
   root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return root;
 }
+/** Start the cast swing on a wizard. Returns where the spell leaves the staff. */
+function castAvatar(av) { if (av && av.userData && av.userData.armR) av.userData.castT = 0.7; }
+function staffTip(av) { const v = new THREE.Vector3(); if (av && av.userData && av.userData.tip) av.userData.tip.getWorldPosition(v); return v; }
+let _avDt = 0.016;
 function animAvatar(av, t, moving, mounted) {
   const u = av.userData;
+  u._dt = _avDt;
   u.walk = lerp(u.walk, moving ? 1 : 0, 0.15);
   const ride = !!(u.mount && mounted);
   if (u.mount) u.mount.visible = ride;
   u.rider.position.y = ride ? 1.25 : 0;
+  const sway = Math.sin(t * 1.3 + u.phase); // idle breathing
   if (ride) {
     u.body.position.y = Math.abs(Math.sin(t * 7)) * 0.12 * u.walk;
     u.mount.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 10 + (i % 2 ? Math.PI : 0) + (i > 1 ? 1.2 : 0)) * 0.7 * u.walk; });
     u.mount.userData.tail.rotation.z = Math.sin(t * 4) * 0.2;
-    u.armL.rotation.x = u.armR.rotation.x = 0;
+    u.armL.rotation.x = -0.5; u.armR.rotation.x = -0.35 + Math.sin(t * 7) * 0.08 * u.walk;
   } else {
     u.body.position.y = Math.abs(Math.sin(t * 9)) * 0.1 * u.walk + Math.sin(t * 1.6 + u.phase) * 0.015;
-    u.armL.rotation.x = Math.sin(t * 9) * 0.6 * u.walk;
-    u.armR.rotation.x = -Math.sin(t * 9) * 0.6 * u.walk;
+    // arms swing opposite the legs; the staff hand swings less and plants the staff forward like a walking stick
+    u.armL.rotation.x = Math.sin(t * 9) * 0.65 * u.walk + sway * 0.05 * (1 - u.walk);
+    u.armR.rotation.x = -Math.sin(t * 9) * 0.45 * u.walk - 0.12 * u.walk + sway * 0.06 * (1 - u.walk);
+    u.armL.rotation.z = -0.3 - sway * 0.03; u.armR.rotation.z = 0.3 + sway * 0.03;
+    if (u.staffG) { u.staffG.rotation.x = Math.sin(t * 9) * 0.25 * u.walk + Math.sin(t * 0.9 + u.phase) * 0.06 * (1 - u.walk); u.staffG.rotation.z = -0.3 + Math.sin(t * 1.1 + u.phase) * 0.05; }
   }
+  // Casting: raise the staff high, then thrust it at the target.
+  if (u.castT > 0) {
+    u.castT = Math.max(0, u.castT - (u._dt || 0.016));
+    const k = 1 - u.castT / 0.7; // 0..1 over the cast
+    const lift = k < 0.45 ? easeOut(k / 0.45) : 1, thrust = k < 0.45 ? 0 : easeOut(Math.min(1, (k - 0.45) / 0.25)), back = k > 0.8 ? (k - 0.8) / 0.2 : 0;
+    u.armR.rotation.x = lerp(-2.6 * lift + 1.25 * thrust, u.armR.rotation.x, back);
+    u.armR.rotation.z = lerp(0.3 - 0.15 * lift, u.armR.rotation.z, back);
+    u.armL.rotation.x = lerp(-0.9 * lift, u.armL.rotation.x, back);
+    if (u.staffG) u.staffG.rotation.x = lerp(-0.4 * lift + 0.5 * thrust, u.staffG.rotation.x, back);
+    u.body.rotation.x = lerp(0.12 * thrust - 0.06 * lift * (1 - thrust), 0, back);
+    if (u.gem && u.gem.material.emissiveIntensity !== undefined) u.gem.material.emissiveIntensity = 1.6 + 3 * Math.sin(k * Math.PI);
+  } else u.body.rotation.x = 0;
   if (u.wings) u.wings.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.4 + Math.sin(t * 3 + u.phase) * 0.25); });
   if (u.orbit) u.orbit.rotation.y = t * 1.4;
   if (u.cape) u.cape.rotation.x = 0.12 + u.walk * 0.35 + Math.sin(t * 5) * 0.04 * u.walk;
@@ -915,6 +950,27 @@ const BUILD = {
     }
     g.scale.setScalar(1.6);
     g.userData = { flash: [sm], anim(t, mv) { segs.forEach((s, i) => { s.position.set(Math.sin(t * (mv ? 4 : 1.6) - i * 0.7) * 0.45 * (i / 4), 0.8 + Math.sin(t * 1.8 - i * 0.5) * 0.15 + (i === 0 ? 0.55 : 0), -i * 0.78 + 1.6); }); } };
+    return g;
+  },
+  archivist() {
+    const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+    const robe = new THREE.MeshStandardMaterial({ color: '#16121f', emissive: '#2a1040', emissiveIntensity: 0.6, roughness: 0.9, flatShading: true });
+    add(body, new THREE.ConeGeometry(0.9, 2.6, 9), robe, 0, 1.3, 0);
+    add(body, new THREE.TorusGeometry(0.5, 0.06, 6, 18), glow('#f5d76e', 1.2), 0, 1.9, 0, Math.PI / 2);
+    const head = add(body, new THREE.SphereGeometry(0.36, 12, 10), robe, 0, 2.85, 0);
+    add(body, new THREE.SphereGeometry(0.42, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), robe, 0, 2.92, -0.05, -0.25).scale.set(1, 1.25, 1);
+    for (const sx of [-1, 1]) add(body, new THREE.SphereGeometry(0.06, 8, 6), glow('#f5d76e', 3), 0.13 * sx, 2.88, 0.3);
+    // crown of pages
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; add(body, new THREE.BoxGeometry(0.12, 0.3, 0.02), glow('#fff3d6', 0.8), Math.cos(a) * 0.4, 3.25, Math.sin(a) * 0.4, 0, -a + Math.PI / 2, 0.2); }
+    // the great quill
+    const quill = new THREE.Group(); quill.position.set(0.85, 1.9, 0.3); body.add(quill);
+    add(quill, new THREE.CylinderGeometry(0.03, 0.01, 1.8, 6), std('#e8e2c8'), 0, 0, 0);
+    add(quill, new THREE.ConeGeometry(0.22, 1.2, 4), std('#fbf1d9'), 0, 0.7, 0).scale.set(0.35, 1, 1);
+    add(quill, new THREE.ConeGeometry(0.04, 0.2, 6), glow('#141019', 0.5), 0, -0.98, 0, Math.PI);
+    const pages = new THREE.Group(); pages.position.y = 1.6; body.add(pages);
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; add(pages, new THREE.PlaneGeometry(0.35, 0.45), new THREE.MeshStandardMaterial({ color: '#fff3d6', emissive: '#e2486a', emissiveIntensity: 0.25, side: THREE.DoubleSide }), Math.cos(a) * 1.6, Math.sin(i * 1.7) * 0.6, Math.sin(a) * 1.6, 0, -a, 0.3); }
+    g.scale.setScalar(1.35);
+    g.userData = { flash: [robe], anim(t, mv) { body.position.y = 0.4 + Math.sin(t * 1.4) * 0.15; pages.rotation.y = t * 0.6; pages.children.forEach((pg, i) => { pg.position.y = Math.sin(t * 2 + i) * 0.5; }); quill.rotation.z = Math.sin(t * 2.2) * 0.35 - 0.2; head.rotation.y = Math.sin(t * 0.6) * 0.3; } };
     return g;
   },
   inkshade() {
@@ -1375,7 +1431,23 @@ function buildWayshrine(o) {
 }
 const wideGroup = new THREE.Group(); worldGroup.add(wideGroup);
 const townGroups = [];
+let spireGroup = null;
 (() => {
+  // The Archivist's Spire: a black tower circled by burning pages
+  {
+    const sx = W.SPIRE.x + 11, sz = W.SPIRE.z - 11, g = new THREE.Group(); onGround(g, sx, sz); wideGroup.add(g);
+    const stone = std('#2a2433'), trim = glow('#e2486a', 1.4);
+    add(g, new THREE.CylinderGeometry(4.2, 5, 3, 10), stone, 0, 1.5, 0);
+    add(g, new THREE.CylinderGeometry(2.6, 3.6, 26, 10), stone, 0, 16, 0);
+    add(g, new THREE.ConeGeometry(3.4, 8, 10), std('#141019'), 0, 33, 0);
+    for (let i = 0; i < 4; i++) add(g, new THREE.TorusGeometry(2.9 - i * 0.12, 0.1, 6, 30), trim, 0, 6 + i * 6, 0, Math.PI / 2);
+    for (let i = 0; i < 6; i++) add(g, new THREE.BoxGeometry(0.7, 1.2, 0.2), glow('#f5d76e', 1.6), Math.cos(i) * 2.75, 8 + i * 3.5, Math.sin(i) * 2.75, 0, -i + Math.PI / 2);
+    const pages = new THREE.Group(); pages.position.y = 20; g.add(pages);
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; add(pages, new THREE.PlaneGeometry(0.9, 1.2), new THREE.MeshStandardMaterial({ color: '#fff3d6', emissive: '#e2486a', emissiveIntensity: 0.4, side: THREE.DoubleSide }), Math.cos(a) * 7, Math.sin(i * 2.3) * 5, Math.sin(a) * 7, 0, -a, 0.3); }
+    const lb = makeLabel("The Archivist's Spire", '#ff8fb5'); lb.position.y = 40; lb.scale.multiplyScalar(1.6); g.add(lb);
+    g.userData.pages = pages; spireGroup = g;
+    solidCircle(sx, sz, 5.2);
+  }
   for (const id of W.WAYSHRINES) { if (id === 'hearth') continue; const g = buildWayshrine(W.OBJECTS[id]); wideGroup.add(g); wayshrineMeshes[id] = g; }
   const ROOF = { brightmoor: '#c9733a', saltmere: '#5f8fbf', duskwood: '#6a4fb8', ashen: '#5a4a44', frostfell: '#e8f0f8', starhollow: '#4a4fae' };
   const TRIM = { brightmoor: '#8a4a22', saltmere: '#3d6a8f', duskwood: '#4a3496', ashen: '#3a302c', frostfell: '#9fb3c9', starhollow: '#2e3c7c' };
@@ -1558,6 +1630,97 @@ function rankBadge(r, known = true) { const s = el('span', { class: 'rank' }, kn
 function schoolColor(s) { return (W.SCHOOLS[s] || {}).color || '#93b8ff'; }
 function setBar(id, ratio) { const b = $(id); b.firstElementChild.style.width = (100 * clamp(ratio, 0, 1)) + '%'; b.classList.toggle('low', ratio < 0.3); }
 function showScreen(id) { for (const s of ['authScreen', 'createScreen']) $(s).hidden = s !== id; $('loading').hidden = true; }
+// ============================================================================ music + sound
+// A small orchestra made in code: string pads, horn melody, harp arpeggios and timpani with reverb.
+// Exploring plays a slow, majestic theme; duels switch to a driving battle theme.
+const Sound = (() => {
+  let ctx = null, master, music, sfxBus, verb, mode = 'off', timer = null, nextT = 0, step = 0;
+  let muted = false; try { muted = localStorage.getItem('kr.mute') === '1'; } catch (e) { /* ignore */ }
+  const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12);
+  // chords as MIDI notes (root, third, fifth) + melody per bar
+  const THEMES = {
+    explore: { bpm: 66, chords: [[50, 53, 57], [46, 50, 53], [53, 57, 60], [48, 52, 55], [50, 53, 57], [43, 46, 50], [45, 49, 52], [50, 53, 57]],
+      melody: [[74, 72, 69], [70, 69, 65], [72, 74, 77], [76, 74, 72], [74, 77, 81], [79, 77, 74], [76, 73, 69], [74, null, null]], drum: [0], arp: true },
+    battle: { bpm: 112, chords: [[50, 53, 57], [48, 52, 55], [46, 50, 53], [45, 49, 52]],
+      melody: [[74, 74, 77, 76], [72, 72, 76, 74], [70, 72, 74, 77], [76, 73, 69, 73]], drum: [0, 2, 3], arp: false },
+  };
+  function init() {
+    if (ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    ctx = new AC();
+    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(ctx.destination);
+    // reverb from a generated impulse
+    verb = ctx.createConvolver(); const len = ctx.sampleRate * 2.6, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+    verb.buffer = ir; const vg = ctx.createGain(); vg.gain.value = 0.45; verb.connect(vg); vg.connect(master);
+    music = ctx.createGain(); music.gain.value = 0.32; music.connect(master); music.connect(verb);
+    sfxBus = ctx.createGain(); sfxBus.gain.value = 0.7; sfxBus.connect(master); sfxBus.connect(verb);
+  }
+  function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+  function tone(type, freq, t, a, peak, d, out, detune = 0, cutoff = 0) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = freq; o.detune.value = detune;
+    let node = o;
+    if (cutoff) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff; o.connect(f); node = f; }
+    node.connect(g); g.connect(out || music); env(g, t, a, peak, d); o.start(t); o.stop(t + a + d + 0.05);
+    return o;
+  }
+  function noise(t, d, peak, f0, f1, out, q = 1) {
+    const b = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * d), ctx.sampleRate), dd = b.getChannelData(0);
+    for (let i = 0; i < dd.length; i++) dd[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource(); src.buffer = b;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + d);
+    const g = ctx.createGain(); src.connect(f); f.connect(g); g.connect(out || sfxBus); env(g, t, 0.01, peak, d); src.start(t); src.stop(t + d + 0.05);
+  }
+  function timpani(t, n, peak = 0.5) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(NOTE(n) * 1.6, t); o.frequency.exponentialRampToValueAtTime(NOTE(n), t + 0.12); o.connect(g); g.connect(music); env(g, t, 0.005, peak, 0.9); o.start(t); o.stop(t + 1); noise(t, 0.12, 0.12, 300, 120, music); }
+  function bar(th, t) {
+    const beat = 60 / th.bpm, i = step % th.chords.length, ch = th.chords[i], barLen = beat * 4;
+    // strings: detuned saws through a soft filter, swelling over the bar
+    for (const n of ch) for (const dt of [-7, 7]) tone('sawtooth', NOTE(n), t, barLen * 0.35, 0.05, barLen * 0.75, music, dt, 1400);
+    tone('sine', NOTE(ch[0] - 12), t, 0.2, 0.18, barLen * 0.9, music);
+    // horn melody
+    const mel = th.melody[i];
+    mel.forEach((n, k) => { if (n == null) return; const tt = t + k * (barLen / mel.length); const o = tone('triangle', NOTE(n - 12), tt, 0.08, 0.13, barLen / mel.length * 0.95, music, 0, 2200); const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5; lg.gain.value = 6; lfo.connect(lg); lg.connect(o.detune); lfo.start(tt); lfo.stop(tt + barLen / mel.length + 0.1); });
+    // harp arpeggios
+    if (th.arp) [0, 1, 2, 1, 0, 1, 2, 1].forEach((k, j) => tone('sine', NOTE(ch[k] + 12), t + j * beat / 2, 0.005, 0.06, 1.1));
+    else for (let j = 0; j < 8; j++) tone('sawtooth', NOTE(ch[j % 3]), t + j * beat / 2, 0.01, 0.035, beat * 0.35, music, 0, 1800);
+    for (const b of th.drum) timpani(t + b * beat, ch[0] - 24, th === THEMES.battle ? 0.45 : 0.35);
+  }
+  function schedule() {
+    if (!ctx || mode === 'off') return;
+    const th = THEMES[mode];
+    while (nextT < ctx.currentTime + 0.4) { bar(th, nextT); nextT += 4 * 60 / th.bpm; step++; }
+  }
+  function play(m) {
+    if (!ctx || m === mode) return;
+    mode = m; step = 0; nextT = ctx.currentTime + 0.15;
+    if (m === 'battle') timpani(ctx.currentTime + 0.05, 38, 0.6);
+    clearInterval(timer); timer = m === 'off' ? null : setInterval(schedule, 120); schedule();
+  }
+  const SCHOOL_NOTE = { ember: 64, tempest: 71, frost: 76, verdant: 67, umbral: 60, arcane: 79 };
+  function sfx(name, arg) {
+    if (!ctx || muted) return;
+    const t = ctx.currentTime + 0.01;
+    if (name === 'cast') { const n = SCHOOL_NOTE[arg] || 72; noise(t, 0.45, 0.25, 400, 4000, sfxBus, 2); [0, 4, 7, 12].forEach((k, i) => tone('sine', NOTE(n + k), t + 0.05 + i * 0.05, 0.005, 0.12, 0.5, sfxBus)); }
+    if (name === 'hit') { noise(t, 0.25, 0.5, 1800, 200, sfxBus, 0.8); const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.25); o.connect(g); g.connect(sfxBus); env(g, t, 0.005, 0.6, 0.3); o.start(t); o.stop(t + 0.35); }
+    if (name === 'hurt') { noise(t, 0.3, 0.35, 900, 150, sfxBus, 1); tone('square', 110, t, 0.005, 0.08, 0.2, sfxBus, 0, 600); }
+    if (name === 'roar') { noise(t, 0.6, 0.3, 300, 90, sfxBus, 3); tone('sawtooth', 70, t, 0.05, 0.12, 0.5, sfxBus, 0, 500); }
+    if (name === 'heal') [72, 76, 79, 84].forEach((n, i) => tone('sine', NOTE(n), t + i * 0.08, 0.01, 0.1, 0.6, sfxBus));
+    if (name === 'win') [[62, 0], [66, 0.15], [69, 0.3], [74, 0.45]].forEach(([n, d]) => { tone('triangle', NOTE(n), t + d, 0.02, 0.2, d === 0.45 ? 1.4 : 0.3, sfxBus, 0, 2600); tone('sawtooth', NOTE(n - 12), t + d, 0.02, 0.05, 0.4, sfxBus, 0, 1200); });
+    if (name === 'lose') [[62, 0], [61, 0.35], [57, 0.7]].forEach(([n, d]) => tone('triangle', NOTE(n), t + d, 0.05, 0.16, 0.6, sfxBus, 0, 1500));
+    if (name === 'level') { [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => tone('triangle', NOTE(n), t + i * 0.07, 0.01, 0.15, 0.9, sfxBus, 0, 3000)); timpani(t, 36, 0.5); }
+    if (name === 'chime') [84, 88, 91].forEach((n, i) => tone('sine', NOTE(n), t + i * 0.06, 0.005, 0.1, 0.8, sfxBus));
+    if (name === 'travel') { noise(t, 1.2, 0.3, 200, 5000, sfxBus, 1.5); [67, 72, 76, 79, 84].forEach((n, i) => tone('sine', NOTE(n), t + 0.3 + i * 0.09, 0.01, 0.09, 1, sfxBus)); }
+    if (name === 'page') noise(t, 0.18, 0.12, 2500, 6000, sfxBus, 0.7);
+    if (name === 'quest') { [67, 71, 74, 79].forEach((n, i) => tone('triangle', NOTE(n), t + i * 0.12, 0.02, 0.15, 0.7, sfxBus, 0, 2800)); timpani(t + 0.36, 43, 0.4); }
+  }
+  function setMuted(m) { muted = m; try { localStorage.setItem('kr.mute', m ? '1' : '0'); } catch (e) { /* ignore */ } if (master) master.gain.setTargetAtTime(m ? 0 : 0.8, ctx.currentTime, 0.1); }
+  // Browsers only allow sound after a tap or key press.
+  const unlock = () => { init(); if (ctx && ctx.state === 'suspended') ctx.resume(); if (ctx && mode === 'off' && wantMode) play(wantMode); };
+  let wantMode = 'explore';
+  addEventListener('pointerdown', unlock, true); addEventListener('keydown', unlock, true);
+  return { sfx, play: (m) => { wantMode = m; if (ctx) play(m); }, setMuted, isMuted: () => muted };
+})();
+
 function setExploreUI(on) {
   for (const id of ['leftcol', 'res', 'actions', 'hint', 'chat']) $(id).hidden = !on;
   $('stick').hidden = !on;
@@ -1681,13 +1844,17 @@ function enterGame() {
   socket.on('disconnect', () => { if (mode !== 'auth') toast('Connection lost. Reconnecting…', 6000); });
   socket.on('server_update_batch', onBatch);
   socket.on('character', (c) => { const old = ch; ch = c; onCharacter(old); });
-  socket.on('toast', (d) => { toast(d.text, 3600); addChat(d.text, 'sys'); });
+  socket.on('toast', (d) => {
+    toast(d.text, 3600); addChat(d.text, 'sys');
+    if (/^Level \d+!/.test(d.text)) Sound.sfx('level');
+    else if (/^Quest complete|^Wayshrine found|^New look|^New quest/.test(d.text)) Sound.sfx('chime');
+  });
   socket.on('dialog', (d) => runDialog(d));
   socket.on('open_shop', (d) => openShop(d.shop));
   socket.on('teleport', (d) => {
     const far = Math.hypot(d.x - player.x, d.z - player.z) > 200;
     player.x = d.x; player.z = d.z; if (d.zone && d.zone !== zone) setZone(d.zone);
-    if (far && zone === 'world') { fadeFlash(); updateChunks(player.x, player.z, 0, true); }
+    if (far && zone === 'world') { fadeFlash(); Sound.sfx('travel'); updateChunks(player.x, player.z, 0, true); }
   });
   socket.on('open_travel', (d) => { travelData = d; openShop('travel'); });
   socket.on('correction', (p) => { player.x = p[0]; player.z = p[1]; });
@@ -1695,7 +1862,12 @@ function enterGame() {
   socket.on('duel_state', onDuelState);
   socket.on('duel_events', (d) => { duelQueue.push(...d.events.map((e) => Object.assign(e, { _duel: d.id }))); runDuelQueue(); });
   socket.on('duel_end', onDuelEnd);
-  socket.on('chapter', (d) => { pendingChapter = d.faction; });
+  socket.on('chapter', (d) => {
+    if (!d.title) { pendingChapter = d.faction; return; }
+    // Story chapters: show once any conversation on screen has finished.
+    const show = () => { Sound.sfx('quest'); showBanner(d.title, d.lines, d.final ? 10000 : 7500); };
+    if (mode === 'dialog') pendingStory = show; else show();
+  });
 }
 function bootAuth(msg) {
   mode = 'auth';
@@ -1904,7 +2076,17 @@ function questTarget(step) {
   if (step.npc) { const n = W.NPCS[step.npc]; return { x: n.x, z: n.z, npc: step.npc }; }
   if (step.obj) { const o = W.OBJECTS[step.obj]; return { x: o.x, z: o.z }; }
   if (step.event === 'win:valewyrm') return { x: W.LAKE.x, z: W.LAKE.z };
+  if (step.at) return { x: step.at.x, z: step.at.z, area: true };
   return null;
+}
+/** "1.8 km north-east" style hint toward a far quest target. */
+function wayHint(tgt) {
+  const dx = tgt.x - player.x, dz = tgt.z - player.z, d = Math.hypot(dx, dz);
+  if (d < (tgt.area ? 450 : 60)) return tgt.area ? 'you are in the area' : '';
+  const dirs = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+  const a = Math.atan2(dx, -dz); // north is -z
+  const name = dirs[(Math.round(a / (Math.PI / 4)) + 8) % 8];
+  return `${d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'} ${name}`;
 }
 let beamTarget = null;
 function renderQuests() {
@@ -1919,7 +2101,7 @@ function renderQuests() {
     if (tgt && !beamTarget) beamTarget = tgt;
     if (tgt && tgt.npc && npcMeshes[tgt.npc]) npcMeshes[tgt.npc].userData.questMark.visible = true;
     const prog = step.count ? `${st.n}/${step.count}` : '';
-    box.append(el('div', { class: 'q' }, el('b', {}, q.title.toUpperCase(), el('span', { 'data-dist': qid }, prog)), el('div', {}, step.text)));
+    box.append(el('div', { class: 'q' }, el('b', {}, q.title.toUpperCase(), el('span', { 'data-dist': qid }, prog)), el('div', {}, step.text), tgt ? el('div', { class: 'way', 'data-way': qid }, wayHint(tgt)) : ''));
   }
   // Offerable quests get a mark too
   for (const [qid, q] of Object.entries(W.QUESTS)) {
@@ -1936,7 +2118,7 @@ let dlgAdvance = null;
 async function runDialog(d) {
   if (mode === 'duel') return;
   const prev = mode === 'dialog' ? 'explore' : mode;
-  mode = 'dialog';
+  mode = 'dialog'; Sound.sfx('page');
   setExploreUI(false);
   const lines = d.lines || [];
   for (let i = 0; i < lines.length; i++) {
@@ -1961,10 +2143,11 @@ async function runDialog(d) {
   inkSkyTarget = 0;
   $('dialog').hidden = true;
   if (mode === 'dialog') { mode = prev === 'boot' ? 'explore' : prev; if (mode === 'explore') setExploreUI(true); }
-  if (pendingChapter) { const f = pendingChapter; pendingChapter = null; showBanner('Chapter I Complete', [`You sided with the ${f === 'free' ? 'Free Wizards' : 'Inkbound'}.`, 'Your new quest is in the tracker. The vale stays open: keep exploring, levelling and collecting.'], 7000); }
+  if (pendingStory) { const f = pendingStory; pendingStory = null; setTimeout(f, pendingChapter ? 7600 : 200); }
+  if (pendingChapter) { const f = pendingChapter; pendingChapter = null; Sound.sfx('quest'); showBanner('Chapter I Complete', [`You sided with the ${f === 'free' ? 'Free Wizards' : 'Inkbound'}.`, 'Your new quest is in the tracker. The vale stays open: keep exploring, levelling and collecting.'], 7000); }
 }
 $('dialog').addEventListener('click', () => { if (dlgAdvance) dlgAdvance(); });
-let pendingChapter = null;
+let pendingChapter = null, pendingStory = null;
 let bannerTimer = 0;
 function showBanner(title, lines, ms = 4000, extra) {
   const b = $('banner'); b.innerHTML = '';
@@ -1985,6 +2168,7 @@ addEventListener('keydown', (e) => {
   if (mode === 'explore' || mode === 'place') {
     if (k === 'e' || k === ' ') { doInteract(); e.preventDefault(); }
     if (k === 'b') openBook();
+    if (k === 'm') { bookTab = 'Map'; openBook(); }
     if (k === 'enter') { $('chat').classList.remove('closed'); $('chatInput').focus(); e.preventDefault(); }
   } else if (mode === 'book' && (k === 'b' || k === 'escape')) closeBook();
   else if (mode === 'shop' && k === 'escape') closeShop();
@@ -2077,6 +2261,10 @@ function updateInteract() {
 function doInteract() { if (mode === 'place') return; if (nearAct && mode === 'explore') nearAct.act(); }
 $('btnAct').onclick = doInteract;
 $('btnBook').onclick = () => { if (mode === 'explore' || mode === 'place') openBook(); };
+$('btnMap').onclick = () => { if (mode === 'explore' || mode === 'place') { bookTab = 'Map'; openBook(); } };
+function syncMute() { $('btnMute').textContent = Sound.isMuted() ? '🔇' : '🔊'; $('btnMute').title = Sound.isMuted() ? 'Sound off' : 'Sound on'; }
+$('btnMute').onclick = () => { Sound.setMuted(!Sound.isMuted()); syncMute(); };
+syncMute();
 
 // ============================================================================ houses
 function setZone(z) {
@@ -2200,11 +2388,26 @@ function renderMap(L, R) {
   ctx.textAlign = 'center'; ctx.font = 'italic 13px Georgia, serif';
   for (const r of W.REGIONS) { const [a, b] = P(r.x, r.z + (r.id === 'vale' ? 700 : 900)); ctx.fillStyle = 'rgba(20,14,30,.75)'; ctx.fillText(`${r.name} · ${r.lv[0]}-${r.lv[1]}`, a, b); }
   ctx.font = '600 12px Georgia, serif';
-  for (const t of W.TOWNS) { const [a, b] = P(t.x, t.z); ctx.fillStyle = '#2b1e14'; ctx.fillRect(a - 4, b - 4, 8, 8); ctx.fillStyle = '#fbf1d9'; ctx.strokeStyle = '#2b1e14'; ctx.lineWidth = 3; ctx.strokeText(t.name, a, b - 8); ctx.fillText(t.name, a, b - 8); }
+  const known = new Set(ch.shrines || []);
+  for (const t of W.TOWNS) {
+    const [a, b] = P(t.x, t.z), seen = known.has('ws_' + t.id), name = seen ? t.name : '? ? ?';
+    ctx.fillStyle = seen ? '#2b1e14' : 'rgba(43,30,20,.45)'; ctx.fillRect(a - 4, b - 4, 8, 8);
+    ctx.fillStyle = seen ? '#fbf1d9' : 'rgba(251,241,217,.7)'; ctx.strokeStyle = '#2b1e14'; ctx.lineWidth = 3; ctx.strokeText(name, a, b - 8); ctx.fillText(name, a, b - 8);
+  }
+  if (known.has('ws_starhollow') || (ch.done.story7)) { const [a, b] = P(W.SPIRE.x, W.SPIRE.z); ctx.fillStyle = '#141019'; ctx.beginPath(); ctx.moveTo(a, b - 9); ctx.lineTo(a + 5, b + 4); ctx.lineTo(a - 5, b + 4); ctx.fill(); ctx.fillStyle = '#fbf1d9'; ctx.strokeText("Archivist's Spire", a, b - 12); ctx.fillText("Archivist's Spire", a, b - 12); }
   { const [a, b] = P(W.PLACES.town.x, W.PLACES.town.z); ctx.strokeText('Emberhollow', a, b - 10); ctx.fillText('Emberhollow', a, b - 10); }
   for (const id of W.WAYSHRINES) {
     const o = W.OBJECTS[id], [a, b] = P(o.x, o.z), known = (ch.shrines || []).includes(id);
     ctx.beginPath(); ctx.arc(a, b, known ? 4.5 : 3.5, 0, Math.PI * 2); ctx.fillStyle = known ? '#7fe3ff' : 'rgba(255,255,255,.55)'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#1a2a3a'; ctx.stroke();
+  }
+  // where the main story goes next
+  const mainQ = Object.keys(ch.quests).find((k) => W.QUESTS[k].main) || Object.keys(ch.quests)[0];
+  const tgt = mainQ && questTarget(W.QUESTS[mainQ].steps[ch.quests[mainQ].step]);
+  if (tgt) {
+    const [a, b] = P(tgt.x, tgt.z);
+    ctx.save(); ctx.translate(a, b); ctx.beginPath();
+    for (let i = 0; i < 10; i++) { const r = i % 2 ? 4 : 10, an = (i / 10) * Math.PI * 2 - Math.PI / 2; ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r); }
+    ctx.closePath(); ctx.fillStyle = '#f5d76e'; ctx.fill(); ctx.strokeStyle = '#2b1e14'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
   }
   // you
   const [px, pz] = P(player.x, player.z);
@@ -2214,7 +2417,11 @@ function renderMap(L, R) {
   wrap.append(cv);
   const reg = W.regionAt(player.x, player.z);
   L.append(el('h3', {}, 'The Known World'), wrap);
+  const towns = W.TOWNS.filter((t) => known.has('ws_' + t.id)).length;
+  const story = mainQ && W.QUESTS[mainQ];
   R.append(el('h3', {}, `You are in ${reg.name}`),
+    story ? el('p', {}, el('b', {}, '★ ' + story.title + ': '), story.steps[ch.quests[mainQ].step].text, tgt ? ` (${wayHint(tgt)})` : '') : '',
+    el('p', {}, `Discovered: ${towns} of ${W.TOWNS.length} towns, ${known.size} of ${W.WAYSHRINES.length} wayshrines.`),
     el('p', {}, `Monsters here are level ${reg.lv[0]}-${reg.lv[1]}. The world is 16 km wide and 20 km tall (about 320 km²).`),
     el('p', {}, `Blue dots are wayshrines you have found (${(ch.shrines || []).length} of ${W.WAYSHRINES.length}); white ones are still waiting. Touch a wayshrine to heal and travel to any wayshrine you have found.`),
     el('h4', {}, 'REGIONS'),
@@ -2381,6 +2588,7 @@ function onDuelState(v) {
 }
 function enterDuelUI(v) {
   duel = { view: v, localDeadline: 0, pending: null, end: null };
+  Sound.play('battle'); Sound.sfx('roar');
   if (mode === 'book') closeBook();
   if (mode === 'shop') closeShop();
   if (mode === 'place') cancelPlace();
@@ -2506,6 +2714,7 @@ async function animateEvent(ev) {
     const c = actorMesh(ev.by);
     const col = SCHOOL_HEX[ev.school] || 0xffffff;
     if (c) floatText(ev.card, topOf(c, 3), 'small');
+    if (c && c.userData.armR) { castAvatar(c); Sound.sfx('cast', ev.school); await wait(330); particles.burst(staffTip(c), col, 18, 2.5, 0.8); }
     if (ev.kind === 'summon' && ev.summon) {
       const m = summonMeshes.get(ev.summon.sid) || spawnSummonMesh(ev.summon);
       const s0 = m.userData.scale0 || 1; m.scale.setScalar(0.01); m.visible = true;
@@ -2530,10 +2739,10 @@ async function animateEvent(ev) {
     }
     if (ev.kind === 'focus' && c) { particles.burst(topOf(c, 1.2), 0xf5d76e, 30, 3, 2); await wait(500); return; }
     if (ev.kind === 'ward') { for (const w of ev.wards) { const m = actorMesh(w); if (m) { particles.burst(topOf(m, 1), 0x93b8ff, 24, 2.5, 1.5); floatText('Warded', topOf(m), 'small'); } } await wait(600); return; }
-    if (ev.kind === 'heal') { for (const h of ev.heals) { const m = actorMesh(h); if (m) { particles.burst(topOf(m, 1), 0x7ff09a, 22, 3, 2.5); floatText('+' + h.amt, topOf(m), 'heal'); } } await wait(650); return; }
+    if (ev.kind === 'heal') { Sound.sfx('heal'); for (const h of ev.heals) { const m = actorMesh(h); if (m) { particles.burst(topOf(m, 1), 0x7ff09a, 22, 3, 2.5); floatText('+' + h.amt, topOf(m), 'heal'); } } await wait(650); return; }
     // attack / hex
-    if (c && mobMesh) await projectile(topOf(c, 1.7), topOf(mobMesh, 1), col);
-    if (mobMesh) { flash(mobMesh); particles.burst(topOf(mobMesh, 1), col, 40, 6, 1.5); shake(mobMesh); }
+    if (c && mobMesh) await projectile(c.userData.tip ? staffTip(c) : topOf(c, 1.7), topOf(mobMesh, 1), col);
+    if (mobMesh) { Sound.sfx('hit'); flash(mobMesh); particles.burst(topOf(mobMesh, 1), col, 40, 6, 1.5); shake(mobMesh); }
     for (const h of ev.hits) if (mobMesh) floatText(String(h.dmg) + (ev.blocked ? ' (shielded)' : ''), topOf(mobMesh), h.dmg > 200 ? 'crit' : '');
     for (const h of ev.heals) hitLabel(h, '+' + h.amt, 'heal');
     if (ev.kind === 'hex' && mobMesh) floatText('Weakened', topOf(mobMesh, 3.1), 'small');
@@ -2546,7 +2755,7 @@ async function animateEvent(ev) {
       const home = m.userData.home || m.position.clone();
       const to = mobMesh.position.clone().lerp(home, 0.25);
       const back = await lunge(m, to);
-      flash(mobMesh); particles.burst(topOf(mobMesh, 1), 0xffffff, 20, 5, 1.5);
+      Sound.sfx('hit'); flash(mobMesh); particles.burst(topOf(mobMesh, 1), 0xffffff, 20, 5, 1.5);
       floatText(String(ev.hits[0].dmg), topOf(mobMesh), '');
       shake(mobMesh);
       if (back) await back();
@@ -2562,7 +2771,9 @@ async function animateEvent(ev) {
     if (ev.hits.length && mobMesh) {
       const first = actorMesh(ev.hits[0]);
       let back = null;
+      Sound.sfx('roar');
       if (first) back = await lunge(mobMesh, mobMesh.position.clone().lerp(first.position, 0.7));
+      Sound.sfx('hurt');
       for (const h of ev.hits) { const t = actorMesh(h); if (t) { flash(t); particles.burst(topOf(t, 1), 0xe2486a, 24, 5, 1.5); floatText(String(h.dmg), topOf(t), h.dmg > 150 ? 'crit' : ''); shake(t); if (h.down) floatText(h.p === selfId ? 'You are down!' : 'Down!', topOf(t, 3.2), 'small'); } }
       if (back) await back();
       if (duel) { const v = duel.view; mobMesh.position.set(v.mob.pos.x, mobY(v.mob.sp, v.mob.pos.x, v.mob.pos.z), v.mob.pos.z); }
@@ -2597,6 +2808,7 @@ function leaveDuelUI() {
 function finishDuel(r) {
   const sp = W.SPECIES[r.sp || (duel && duel.view.mob.sp)] || { name: 'the monster' };
   leaveDuelUI();
+  Sound.play('explore'); Sound.sfx(r.result === 'win' || r.result === 'bound' ? 'win' : r.result === 'lose' ? 'lose' : 'page');
   if (r.result === 'win' || r.result === 'bound') {
     const lines = [`+${r.rewards.xp} XP · +${r.rewards.gold} gold${r.rewards.ap ? ` · +${r.rewards.ap} AP` : ''}`];
     if (r.drop) lines.push(`Rare drop: ${W.COSMETICS[r.drop].name}!`);
@@ -2725,10 +2937,13 @@ function updateCamera(dt) {
   }
   if (duel) {
     const v = duel.view, c = new THREE.Vector3(v.center.x, W.heightAt(v.center.x, v.center.z), v.center.z);
-    const side = new THREE.Vector3(-v.dir.z, 0, v.dir.x);
-    const want = c.clone().addScaledVector(side, 12).addScaledVector(new THREE.Vector3(v.dir.x, 0, v.dir.z), 3); want.y = c.y + 6.5;
+    // Over your wizard's shoulder, looking at the monster, so you watch yourself cast.
+    const side = new THREE.Vector3(-v.dir.z, 0, v.dir.x), d = new THREE.Vector3(v.dir.x, 0, v.dir.z);
+    const me = new THREE.Vector3(player.x, groundY(player.x, player.z), player.z);
+    const mob = new THREE.Vector3(v.mob.pos.x, W.heightAt(v.mob.pos.x, v.mob.pos.z), v.mob.pos.z);
+    const want = me.clone().addScaledVector(d, 6.5).addScaledVector(side, 3.2); want.y = me.y + 3.8;
     camera.position.lerp(want, Math.min(dt * 3, 1));
-    camTarget.lerp(c.clone().add(new THREE.Vector3(0, 1.3, 0)), Math.min(dt * 4, 1));
+    camTarget.lerp(me.clone().lerp(mob, 0.6).add(new THREE.Vector3(0, 1.4, 0)), Math.min(dt * 4, 1));
     camera.lookAt(camTarget);
     return;
   }
@@ -2753,6 +2968,7 @@ function updateWorld(dt, t) {
   for (const [id, m] of Object.entries(sphereMeshes)) { if (!m.visible) continue; const s = W.SPHERES.find((x) => x.id === id); m.rotation.y = t * 1.5; m.position.y = W.heightAt(s.x, s.z) + 1.2 + Math.sin(t * 2 + s.x) * 0.2; }
   for (const n of Object.values(npcMeshes)) { if (!n.visible) continue; animAvatar(n, t, false, false); const mk = n.userData.questMark; if (mk.visible) { mk.rotation.y = t * 2; mk.position.y = 4.1 + Math.sin(t * 3) * 0.12; } }
   for (const r of rings.values()) r.mesh.children[0].rotation.z = t * 0.5;
+  if (spireGroup && spireGroup.visible) spireGroup.userData.pages.rotation.y = t * 0.25;
   for (const g of Object.values(wayshrineMeshes)) if (g.visible) { g.userData.crystal.rotation.y = t * 1.2; g.userData.crystal.position.y = 2.6 + Math.sin(t * 1.6) * 0.15; g.userData.ring.rotation.z = t * 0.6; }
   for (const it of houseItems) if (it.userData.spin) it.userData.spin.rotation.y = t * 0.8;
   // Sky
@@ -2806,11 +3022,14 @@ function cullFar(dt) {
     m.visible = show;
   }
   for (const { t, g } of townGroups) g.visible = world && Math.hypot(t.x - px, t.z - pz) < 900;
+  if (spireGroup) spireGroup.visible = world && Math.hypot(W.SPIRE.x - px, W.SPIRE.z - pz) < 1100;
   for (const [id, g] of Object.entries(wayshrineMeshes)) { const o = W.OBJECTS[id]; g.visible = world && Math.hypot(o.x - px, o.z - pz) < 700; }
   chunkGroup.visible = seaMesh.visible = wideGroup.visible = world;
+  for (const e of document.querySelectorAll('#quests [data-way]')) { const st = ch.quests[e.dataset.way], q = W.QUESTS[e.dataset.way]; const tgt = st && q && questTarget(q.steps[st.step]); e.textContent = tgt ? wayHint(tgt) : ''; }
 }
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
+  _avDt = dt;
   runTasks(dt);
   if (ch && zone === 'world' && mode !== 'boot') updateChunks(player.x, player.z, IS_TOUCH ? 4 : 6);
   if (ch) cullFar(dt);

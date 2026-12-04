@@ -256,6 +256,8 @@ function createCore(opts) {
     ch.house = ch.house || { type: 'cottage', owned: ['cottage'], items: [] };
     ch.furniture = ch.furniture || {};
     ch.quests = ch.quests || {}; ch.done = ch.done || {}; ch.taken = ch.taken || {}; ch.seen = ch.seen || {};
+    // Characters who finished Chapter I before the story continued pick it up now.
+    if ((ch.done.free1 || ch.done.ink1) && !Object.keys(World.QUESTS).some((k) => k.startsWith('story') && (ch.quests[k] || ch.done[k]))) ch.quests.story2 = { step: 0, n: 0 };
     ch.team = ch.team || []; ch.archive = ch.archive || [];
     ch.hp = Math.min(ch.hp == null ? World.maxHp(ch.level) : ch.hp, World.maxHp(ch.level));
     if (ch.hp <= 0) ch.hp = Math.round(World.maxHp(ch.level) * 0.5);
@@ -415,7 +417,11 @@ function createCore(opts) {
   function startQuest(p, qid) {
     if (p.ch.quests[qid] || p.ch.done[qid]) return;
     p.ch.quests[qid] = { step: 0, n: 0 };
-    toast(p, `New quest: ${Q[qid].title}`);
+    const q = Q[qid];
+    if (q.chapter) {
+      const reg = World.REGION[q.region];
+      transport.send(p.connId, 'chapter', { title: q.title, lines: [`The Archivist's trail leads to ${reg.name}.`, q.steps[0].text, `Monsters there are level ${reg.lv[0]}-${reg.lv[1]}.`] });
+    } else toast(p, `New quest: ${q.title}`);
   }
   function advance(p, qid) {
     const st = p.ch.quests[qid];
@@ -432,6 +438,15 @@ function createCore(opts) {
     if (r.cosmetic) giveCosmetic(p, r.cosmetic);
     if (r.furniture) { giveFurniture(p, r.furniture); toast(p, `New furniture: ${World.FURNITURE[r.furniture].name}.`); }
     addXp(p, r.xp || 0);
+    if (q.next) startQuest(p, q.next);
+    else if (q.chapter) transport.send(p.connId, 'chapter', { title: 'Book One Complete', lines: ['The Archivist is unwritten. The sky over the land is whole again.', 'You earned the Gossamer Wings. Keep exploring: every bounty, wayshrine and summon is still out there.'], final: true });
+  }
+  /** A quest step that asks you to touch this object (a wayshrine, a sigil...). */
+  function questInteract(p, id) {
+    for (const qid of Object.keys(p.ch.quests)) {
+      const step = stepOf(p.ch, qid);
+      if (step && step.type === 'interact' && step.obj === id && qid !== 'main1') advance(p, qid);
+    }
   }
   function questEvent(p, ev) {
     for (const qid of Object.keys(p.ch.quests)) {
@@ -465,7 +480,9 @@ function createCore(opts) {
       const step = stepOf(ch, qid);
       if (!step || step.npc !== id) continue;
       if (step.type === 'talk') {
-        const lines = TURN_IN[qid] ? TURN_IN[qid](ch) : Q[qid].thanks ? Q[qid].thanks.map((t) => L(npc.name, t)) : [L(npc.name, 'Well done.')];
+        const said = step.say ? [...step.say, ...((step.sayBy && step.sayBy[ch.faction]) || [])] : null;
+        const lines = said ? said.map((t) => (t.startsWith('* ') ? L('', t.slice(2)) : L(npc.name, t)))
+          : TURN_IN[qid] ? TURN_IN[qid](ch) : Q[qid].thanks ? Q[qid].thanks.map((t) => L(npc.name, t)) : [L(npc.name, 'Well done.')];
         openDialog(p, id, lines);
         advance(p, qid);
         return changed(p);
@@ -590,6 +607,7 @@ function createCore(opts) {
       ch.hp = World.maxHp(ch.level);
       const fresh = !ch.shrines.includes(id);
       if (fresh) ch.shrines.push(id);
+      questInteract(p, id);
       toast(p, fresh ? `Wayshrine found: ${obj.travelName || obj.name}. You can travel here from any wayshrine. Fully healed.` : id === 'hearth' ? 'You rest in the glow of the summoning circle. Fully healed.' : 'The wayshrine hums. Fully healed.');
       transport.send(p.connId, 'open_travel', { here: id, list: ch.shrines });
       return changed(p);
@@ -1339,7 +1357,7 @@ function createCore(opts) {
     stats, counters, live, config,
     get playerCount() { return players.size; },
     get spectatorCount() { return spectators; },
-    _debug: { players, mobs, duels, byUser, startDuel, resolveRound, endDuel },
+    _debug: { players, mobs, duels, byUser, startDuel, resolveRound, endDuel, questEvent },
   };
 }
 
