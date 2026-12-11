@@ -1415,6 +1415,8 @@ async function start() {
   });
   const httpServer = http.createServer(app);
   const io = new Server(httpServer, { perMessageDeflate: false, httpCompression: false, transports: ['websocket'], maxHttpBufferSize: 20000, cors: { origin: process.env.CORS_ORIGIN || '*' } });
+  // Online co-op relay for Keystone Arcade web games (Godbreaker). Separate /coop namespace, no login needed.
+  require('./coop.js')(io);
 
   const transport = {
     send: (connId, ev, data) => io.to(connId).emit(ev, data),
